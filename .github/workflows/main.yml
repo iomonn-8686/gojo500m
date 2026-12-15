@@ -9,8 +9,9 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Setup Gradle and Build
+      - name: Fix DamageTypes and Build
         run: |
+          find src -name "*.java" -exec sed -i 's/DamageTypes\.OUT_OF_WORLD/DamageTypes.FELL_OUT_OF_WORLD/g' {} +
           if [ ! -f ./gradlew ]; then
             gradle wrapper --gradle-version 8.8
           fi
