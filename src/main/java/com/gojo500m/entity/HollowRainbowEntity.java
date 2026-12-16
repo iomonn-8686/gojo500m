@@ -16,6 +16,9 @@ import org.joml.Vector3f;
 import org.jetbrains.annotations.Nullable;
 
 public class HollowRainbowEntity extends ThrowableProjectile {
+    private static final int[] RAINBOW_RGB = {
+            0xFF2020, 0xFF8200, 0xFFFF20, 0x28FF45, 0x2580FF, 0xA020FF
+    };
     private static final Vector3f[] RAINBOW = new Vector3f[] {
             new Vector3f(1.0F, 0.05F, 0.05F),
             new Vector3f(1.0F, 0.45F, 0.0F),
@@ -79,6 +82,19 @@ public class HollowRainbowEntity extends ThrowableProjectile {
         return distance < 16384.0D;
     }
 
+    public int getRainbowColor(float age) {
+        float cycle = age / 20.0F;
+        int segment = (int) Math.floor(cycle) % RAINBOW_RGB.length;
+        float blend = cycle - (float) Math.floor(cycle);
+        blend = blend * blend * (3.0F - 2.0F * blend);
+        int from = RAINBOW_RGB[segment];
+        int to = RAINBOW_RGB[(segment + 1) % RAINBOW_RGB.length];
+        int red = interpolateChannel(from >> 16 & 255, to >> 16 & 255, blend);
+        int green = interpolateChannel(from >> 8 & 255, to >> 8 & 255, blend);
+        int blue = interpolateChannel(from & 255, to & 255, blend);
+        return red << 16 | green << 8 | blue;
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -96,16 +112,25 @@ public class HollowRainbowEntity extends ThrowableProjectile {
     }
 
     private void spawnTrail() {
-        Vec3 velocity = this.getDeltaMovement();
-        for (int i = 0; i < RAINBOW.length * 3; i++) {
-            Vector3f color = RAINBOW[i % RAINBOW.length];
-            double spread = 0.45D;
-            double x = this.getX() - velocity.x * 0.35D + (this.random.nextDouble() - 0.5D) * spread;
-            double y = this.getY() - velocity.y * 0.35D + (this.random.nextDouble() - 0.5D) * spread;
-            double z = this.getZ() - velocity.z * 0.35D + (this.random.nextDouble() - 0.5D) * spread;
-            this.level().addParticle(new DustParticleOptions(color, 1.7F), x, y, z, 0.0D, 0.0D, 0.0D);
+        int particleCount = 21;
+        for (int i = 0; i < particleCount; i++) {
+            double y = 1.0D - 2.0D * ((i + 0.5D) / particleCount);
+            double ring = Math.sqrt(1.0D - y * y);
+            double angle = i * 2.399963D + this.tickCount * 0.11D;
+            double nx = Math.cos(angle) * ring;
+            double nz = Math.sin(angle) * ring;
+            Vector3f color = RAINBOW[(i + this.tickCount / 3) % RAINBOW.length];
+            double x = this.getX() + nx * 0.68D;
+            double py = this.getY() + y * 0.68D;
+            double z = this.getZ() + nz * 0.68D;
+            this.level().addParticle(new DustParticleOptions(color, 1.25F), x, py, z,
+                    nx * 0.025D, y * 0.025D, nz * 0.025D);
         }
         this.level().addParticle(ParticleTypes.END_ROD, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+    }
+
+    private static int interpolateChannel(int from, int to, float blend) {
+        return Math.round(from + (to - from) * blend);
     }
 
     @Override

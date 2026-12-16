@@ -30,6 +30,14 @@ public final class ModEntities {
                     .fireImmune()
                     .build("hollow_rainbow"));
 
+    public static final RegistryObject<EntityType<TechniqueOrbEntity>> TECHNIQUE_ORB = ENTITY_TYPES.register("technique_orb",
+            () -> EntityType.Builder.<TechniqueOrbEntity>of(TechniqueOrbEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.8F)
+                    .clientTrackingRange(128)
+                    .updateInterval(1)
+                    .fireImmune()
+                    .build("technique_orb"));
+
     private ModEntities() {
     }
 

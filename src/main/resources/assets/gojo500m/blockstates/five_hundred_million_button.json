@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "gojo500m:block/five_hundred_million_button"
+    }
+  }
+}

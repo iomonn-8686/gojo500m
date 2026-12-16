@@ -1,0 +1,31 @@
+{
+  "textures": {
+    "particle": "gojo500m:block/five_hundred_million_button",
+    "button": "gojo500m:block/five_hundred_million_button"
+  },
+  "elements": [
+    {
+      "from": [3, 0, 3],
+      "to": [13, 2, 13],
+      "faces": {
+        "down": {"texture": "#button", "cullface": "down"},
+        "up": {"texture": "#button"},
+        "north": {"texture": "#button"},
+        "south": {"texture": "#button"},
+        "west": {"texture": "#button"},
+        "east": {"texture": "#button"}
+      }
+    },
+    {
+      "from": [5, 2, 5],
+      "to": [11, 4, 11],
+      "faces": {
+        "up": {"texture": "#button"},
+        "north": {"texture": "#button"},
+        "south": {"texture": "#button"},
+        "west": {"texture": "#button"},
+        "east": {"texture": "#button"}
+      }
+    }
+  ]
+}

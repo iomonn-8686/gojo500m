@@ -1,0 +1,93 @@
+package com.gojo500m.block;
+
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+public class FiveHundredMillionButtonBlock extends Block {
+    private static final VoxelShape SHAPE = Block.box(3.0D, 0.0D, 3.0D, 13.0D, 4.0D, 13.0D);
+    private static final String COOLDOWN_KEY = "gojo500mFiveHundredMillionButtonCooldown";
+
+    public FiveHundredMillionButtonBlock(Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                               CollisionContext context) {
+        return SHAPE;
+    }
+
+    @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                 InteractionHand hand, BlockHitResult hit) {
+        activate(level, player);
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
+        super.stepOn(level, pos, state, entity);
+        if (entity instanceof Player player) {
+            activate(level, player);
+        }
+    }
+
+    public static boolean activate(Level level, Player player) {
+        if (level.isClientSide || !(level instanceof ServerLevel serverLevel)
+                || !(player instanceof ServerPlayer serverPlayer)) {
+            return false;
+        }
+
+        long now = level.getGameTime();
+        long nextUse = player.getPersistentData().getLong(COOLDOWN_KEY);
+        if (now < nextUse) {
+            return false;
+        }
+        player.getPersistentData().putLong(COOLDOWN_KEY, now + 100L);
+
+        if (player.getRandom().nextFloat() < 0.3F) {
+            serverPlayer.connection.send(new ClientboundSetTitleTextPacket(
+                    Component.literal("５億年を体験").setStyle(Style.EMPTY.withColor(0xFFAA00).withBold(true))));
+            serverPlayer.connection.send(new ClientboundSetSubtitleTextPacket(
+                    Component.literal("……記憶が消え、100万円が手に入った")));
+            serverLevel.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
+                    SoundSource.PLAYERS, 1.0F, 1.0F);
+        } else {
+            serverPlayer.connection.send(new ClientboundSetTitleTextPacket(
+                    Component.literal("５億年を体験）").setStyle(Style.EMPTY.withColor(0xFF5555).withBold(true))));
+            serverPlayer.connection.send(new ClientboundSetSubtitleTextPacket(
+                    Component.literal("……5億年の記憶が残ったまま100万円を手に入れた")));
+            player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0, false, false, true));
+            serverLevel.playSound(null, player.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER,
+                    SoundSource.PLAYERS, 0.8F, 1.0F);
+        }
+
+        for (int i = 0; i < 3; i++) {
+            ItemStack emeralds = new ItemStack(Items.EMERALD, 64);
+            serverLevel.addFreshEntity(new ItemEntity(serverLevel, player.getX(), player.getY(), player.getZ(), emeralds));
+        }
+        return true;
+    }
+}

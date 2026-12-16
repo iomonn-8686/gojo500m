@@ -18,6 +18,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -31,13 +33,18 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public class Gojo500MEntity extends Monster {
     private int rainbowCooldown;
@@ -47,6 +54,12 @@ public class Gojo500MEntity extends Monster {
     private int rainbowNextShot = -1;
     private int blackFlashNextHit = -1;
     private int barrierEffectCooldown;
+    private int techniqueCooldown;
+    private int techniqueIndex;
+    private int domainCooldown;
+    private int domainTicksRemaining;
+    private int domainElapsedTicks;
+    private final Map<UUID, DomainMobState> domainLockedMobs = new HashMap<>();
 
     public Gojo500MEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -73,11 +86,14 @@ public class Gojo500MEntity extends Monster {
         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, LivingEntity.class, 32.0F));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 5, false, false, this::wantsToAttack));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 5, false, false, this::isEnemyTarget));
     }
 
-    private boolean wantsToAttack(LivingEntity other) {
+    public boolean isEnemyTarget(LivingEntity other) {
         if (!other.isAlive() || other == this || other instanceof Gojo500MEntity || other.isSpectator()) {
+            return false;
+        }
+        if (other.isAlliedTo(this)) {
             return false;
         }
         if (other instanceof Player player && (player.isCreative() || player.isSpectator())) {
@@ -159,12 +175,29 @@ public class Gojo500MEntity extends Monster {
             if (this.barrierEffectCooldown > 0) {
                 this.barrierEffectCooldown--;
             }
+            this.stopNearbyProjectiles();
+        }
+    }
+
+    private void stopNearbyProjectiles() {
+        if (!(this.level() instanceof ServerLevel server)) {
+            return;
+        }
+        for (Projectile projectile : server.getEntitiesOfClass(
+                Projectile.class,
+                this.getBoundingBox().inflate(4.0D),
+                candidate -> candidate.isAlive() && candidate.position().distanceToSqr(this.position()) <= 16.0D)) {
+            projectile.setDeltaMovement(Vec3.ZERO);
+            projectile.setNoGravity(true);
+            server.sendParticles(ParticleTypes.END_ROD, projectile.getX(), projectile.getY(), projectile.getZ(),
+                    3, 0.18D, 0.18D, 0.18D, 0.005D);
         }
     }
 
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        this.tickDomain();
         this.tickAbilities();
     }
 
@@ -184,6 +217,9 @@ public class Gojo500MEntity extends Monster {
         if (this.blackFlashCooldown > 0) {
             this.blackFlashCooldown--;
         }
+        if (this.techniqueCooldown > 0) {
+            this.techniqueCooldown--;
+        }
         if (target == null || !target.isAlive()) {
             return;
         }
@@ -192,10 +228,147 @@ public class Gojo500MEntity extends Monster {
             this.blackFlashHitsRemaining = 4;
             this.blackFlashNextHit = this.tickCount;
             this.tickBlackFlash(target);
-        } else if (distance >= 4.0D && this.rainbowCooldown <= 0) {
-            this.rainbowShotsRemaining = 10;
-            this.rainbowNextShot = this.tickCount;
-            this.tickRainbow(target);
+        } else if (distance >= 4.0D) {
+            if (this.rainbowCooldown <= 0) {
+                this.rainbowShotsRemaining = 10;
+                this.rainbowNextShot = this.tickCount;
+                this.tickRainbow(target);
+            } else if (this.techniqueCooldown <= 0) {
+                TechniqueOrbEntity.Technique technique =
+                        TechniqueOrbEntity.Technique.values()[this.techniqueIndex % TechniqueOrbEntity.Technique.values().length];
+                TechniqueOrbEntity.shoot(this, target, technique);
+                this.techniqueIndex = (this.techniqueIndex + 1) % TechniqueOrbEntity.Technique.values().length;
+                this.techniqueCooldown = 40;
+            }
+        }
+    }
+
+    private void tickDomain() {
+        if (this.domainCooldown > 0) {
+            this.domainCooldown--;
+        }
+        LivingEntity target = this.getTarget();
+        if (this.domainTicksRemaining <= 0 && target != null && target.isAlive()
+                && this.isEnemyTarget(target) && target.getMaxHealth() >= 80.0F && this.domainCooldown <= 0) {
+            this.domainTicksRemaining = 160;
+            this.domainElapsedTicks = 0;
+            this.domainCooldown = 300;
+            this.level().playSound(null, this.blockPosition(), SoundEvents.WITHER_SPAWN,
+                    SoundSource.HOSTILE, 2.0F, 0.8F);
+        }
+        if (this.domainTicksRemaining <= 0) {
+            return;
+        }
+
+        this.applyDomainEffects();
+        this.spawnDomainDome();
+        this.domainTicksRemaining--;
+        this.domainElapsedTicks++;
+        if (this.domainTicksRemaining == 0) {
+            this.restoreDomainMobs();
+        }
+    }
+
+    private void applyDomainEffects() {
+        Vec3 center = this.position();
+        double radius = 20.0D;
+        for (LivingEntity entity : this.level().getEntitiesOfClass(LivingEntity.class,
+                this.getBoundingBox().inflate(radius),
+                candidate -> candidate.isAlive() && candidate != this
+                        && candidate.distanceToSqr(center) <= radius * radius)) {
+            if (this.isDomainAlly(entity)) {
+                entity.setHealth(entity.getMaxHealth());
+                entity.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 3, 4, true, false, false));
+                entity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 3, 4, true, false, false));
+                continue;
+            }
+            if (!(entity instanceof Mob mob) || !this.isEnemyTarget(entity)) {
+                continue;
+            }
+            this.lockDomainMob(mob);
+            if ((this.domainElapsedTicks + 1) % 20 == 0) {
+                GojoDamage.pierce(entity, GojoDamage.hollowRainbow(this.level(), this, this), 2000.0F);
+            }
+        }
+    }
+
+    private boolean isDomainAlly(LivingEntity entity) {
+        return entity instanceof Player || entity.isAlliedTo(this) || !this.isEnemyTarget(entity);
+    }
+
+    private void lockDomainMob(Mob mob) {
+        this.domainLockedMobs.computeIfAbsent(mob.getUUID(), id -> new DomainMobState(
+                mob, mob.isNoAi(), mob.isNoGravity(), mob.getDeltaMovement(), mob.position(), mob.getTarget()));
+        DomainMobState state = this.domainLockedMobs.get(mob.getUUID());
+        mob.getNavigation().stop();
+        mob.setTarget(null);
+        mob.setNoAi(true);
+        mob.setNoGravity(true);
+        mob.setDeltaMovement(Vec3.ZERO);
+        mob.setPos(state.position.x, state.position.y, state.position.z);
+        mob.hurtMarked = true;
+    }
+
+    private void restoreDomainMobs() {
+        for (DomainMobState state : this.domainLockedMobs.values()) {
+            Mob mob = state.mob;
+            if (!mob.isAlive()) {
+                continue;
+            }
+            mob.setNoAi(state.noAi);
+            mob.setNoGravity(state.noGravity);
+            mob.setDeltaMovement(state.velocity);
+            if (state.target != null && state.target.isAlive()) {
+                mob.setTarget(state.target);
+            }
+            mob.hurtMarked = true;
+        }
+        this.domainLockedMobs.clear();
+    }
+
+    private void spawnDomainDome() {
+        if (!(this.level() instanceof ServerLevel server)) {
+            return;
+        }
+        int[] colors = {0x101018, 0xF5F5FF, 0xEF3030, 0xFF9A20, 0xF7EF30, 0x32ED70, 0x338CFF, 0xA43BFF};
+        for (int i = 0; i < 24; i++) {
+            Vec3 direction = new Vec3(this.random.nextGaussian(), this.random.nextGaussian(),
+                    this.random.nextGaussian()).normalize();
+            Vec3 point = this.position().add(direction.scale(20.0D));
+            int color = colors[this.random.nextInt(colors.length)];
+            Vector3f rgb = new Vector3f((color >> 16 & 255) / 255.0F,
+                    (color >> 8 & 255) / 255.0F, (color & 255) / 255.0F);
+            server.sendParticles(new DustParticleOptions(rgb, 1.15F), point.x, point.y, point.z,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
+        if (this.random.nextInt(3) == 0) {
+            Vec3 inside = this.position().add((this.random.nextDouble() - 0.5D) * 32.0D,
+                    (this.random.nextDouble() - 0.5D) * 32.0D,
+                    (this.random.nextDouble() - 0.5D) * 32.0D);
+            server.sendParticles(ParticleTypes.REVERSE_PORTAL, inside.x, inside.y, inside.z,
+                    3, 0.3D, 0.3D, 0.3D, 0.03D);
+            server.sendParticles(ParticleTypes.END_ROD, inside.x, inside.y, inside.z,
+                    2, 0.2D, 0.2D, 0.2D, 0.01D);
+        }
+    }
+
+    private static final class DomainMobState {
+        private final Mob mob;
+        private final boolean noAi;
+        private final boolean noGravity;
+        private final Vec3 velocity;
+        private final Vec3 position;
+        @Nullable
+        private final LivingEntity target;
+
+        private DomainMobState(Mob mob, boolean noAi, boolean noGravity, Vec3 velocity,
+                               Vec3 position, @Nullable LivingEntity target) {
+            this.mob = mob;
+            this.noAi = noAi;
+            this.noGravity = noGravity;
+            this.velocity = velocity;
+            this.position = position;
+            this.target = target;
         }
     }
 
@@ -274,6 +447,9 @@ public class Gojo500MEntity extends Monster {
         tag.putInt("BlackFlashHits", this.blackFlashHitsRemaining);
         tag.putInt("RainbowNextShot", this.rainbowNextShot);
         tag.putInt("BlackFlashNextHit", this.blackFlashNextHit);
+        tag.putInt("TechniqueCooldown", this.techniqueCooldown);
+        tag.putInt("TechniqueIndex", this.techniqueIndex);
+        tag.putInt("DomainCooldown", this.domainCooldown);
     }
 
     @Override
@@ -285,6 +461,9 @@ public class Gojo500MEntity extends Monster {
         this.blackFlashHitsRemaining = tag.getInt("BlackFlashHits");
         this.rainbowNextShot = tag.getInt("RainbowNextShot");
         this.blackFlashNextHit = tag.getInt("BlackFlashNextHit");
+        this.techniqueCooldown = tag.getInt("TechniqueCooldown");
+        this.techniqueIndex = tag.getInt("TechniqueIndex");
+        this.domainCooldown = tag.getInt("DomainCooldown");
     }
 
     @Override

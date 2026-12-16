@@ -3,36 +3,30 @@ package com.gojo500m.client;
 import com.gojo500m.Gojo500MMod;
 import com.gojo500m.entity.HollowRainbowEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 public class HollowRainbowRenderer extends EntityRenderer<HollowRainbowEntity> {
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(Gojo500MMod.MODID, "textures/entity/gojo_500m.png");
-    private final net.minecraft.client.renderer.entity.ItemRenderer itemRenderer;
-    private final ItemStack stack = new ItemStack(Items.NETHER_STAR);
-
     public HollowRainbowRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.itemRenderer = context.getItemRenderer();
     }
 
     @Override
     public void render(HollowRainbowEntity entity, float yaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         poseStack.pushPose();
-        poseStack.mulPose(this.entityRenderDispatcher.cameraOrientation());
-        poseStack.mulPose(Axis.ZP.rotationDegrees((entity.tickCount + partialTicks) * 28.0F));
-        float scale = 2.4F;
-        poseStack.scale(scale, scale, scale);
-        this.itemRenderer.renderStatic(this.stack, ItemDisplayContext.GROUND, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, poseStack, buffer, entity.level(), entity.getId());
+        poseStack.translate(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
+        float age = entity.tickCount + partialTicks;
+        int color = entity.getRainbowColor(age);
+        float red = (color >> 16 & 255) / 255.0F;
+        float green = (color >> 8 & 255) / 255.0F;
+        float blue = (color & 255) / 255.0F;
+        float pulse = 0.84F + 0.16F * (float) Math.sin(age * 0.18F);
+        OrbSphereRenderer.render(poseStack, buffer, 0.72F * pulse, red, green, blue, 0.96F, age * 3.0F);
+        OrbSphereRenderer.render(poseStack, buffer, 0.82F * pulse, red, green, blue, 0.22F, -age * 1.7F);
         poseStack.popPose();
         super.render(entity, yaw, partialTicks, poseStack, buffer, packedLight);
     }
