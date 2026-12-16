@@ -13,7 +13,14 @@ public class Gojo500MRenderer extends HumanoidMobRenderer<Gojo500MEntity, Player
             new ResourceLocation(Gojo500MMod.MODID, "textures/entity/gojo_500m.png");
 
     public Gojo500MRenderer(EntityRendererProvider.Context context) {
-        super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
+        super(context, createModel(context), 0.5F);
+    }
+
+    private static PlayerModel<Gojo500MEntity> createModel(EntityRendererProvider.Context context) {
+        PlayerModel<Gojo500MEntity> model =
+                new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false);
+        model.setAllVisible(true);
+        return model;
     }
 
     @Override

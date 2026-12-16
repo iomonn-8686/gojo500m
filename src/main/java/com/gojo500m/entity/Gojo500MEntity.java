@@ -405,12 +405,7 @@ public class Gojo500MEntity extends Monster {
         }
         if (this.distanceTo(target) <= 6.0D) {
             this.swing(InteractionHand.MAIN_HAND);
-            GojoDamage.pierce(target, GojoDamage.blackFlash(this.level(), this), 500.0F);
-            if (target.isAlive()) {
-                target.knockback(3.4D, this.getX() - target.getX(), this.getZ() - target.getZ());
-                target.setDeltaMovement(target.getDeltaMovement().add(0.0D, 0.42D, 0.0D));
-                target.hurtMarked = true;
-            }
+            this.applyBlackFlashHit(target);
             this.burstBlackFlash(target);
         }
         this.blackFlashHitsRemaining--;
@@ -427,11 +422,42 @@ public class Gojo500MEntity extends Monster {
         double x = target.getX();
         double y = target.getY() + target.getBbHeight() * 0.55D;
         double z = target.getZ();
-        server.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z, 22, 0.35D, 0.45D, 0.35D, 0.02D);
-        server.sendParticles(new DustParticleOptions(new Vector3f(0.9F, 0.02F, 0.02F), 1.55F), x, y, z, 30, 0.45D, 0.5D, 0.45D, 0.0D);
-        float pitch = 0.75F + this.random.nextFloat() * 0.35F;
-        server.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.9F, pitch);
-        server.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE, 1.0F, 0.55F);
+        server.sendParticles(ParticleTypes.SQUID_INK, x, y, z, 48, 0.55D, 0.6D, 0.55D, 0.08D);
+        server.sendParticles(new DustParticleOptions(new Vector3f(0.008F, 0.008F, 0.015F), 2.1F),
+                x, y, z, 54, 0.5D, 0.55D, 0.5D, 0.06D);
+        server.sendParticles(new DustParticleOptions(new Vector3f(0.82F, 0.015F, 0.025F), 2.0F),
+                x, y, z, 54, 0.55D, 0.6D, 0.55D, 0.1D);
+        server.sendParticles(ParticleTypes.CRIT, x, y, z, 44, 0.65D, 0.7D, 0.65D, 0.35D);
+        server.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 32, 0.6D, 0.65D, 0.6D, 0.18D);
+
+        for (int i = 0; i < 16; i++) {
+            double angle = Math.PI * 2.0D * i / 16.0D;
+            double dx = Math.cos(angle);
+            double dz = Math.sin(angle);
+            server.sendParticles(ParticleTypes.CRIT, x + dx * 0.45D, y, z + dz * 0.45D,
+                    2, dx * 0.18D, 0.12D, dz * 0.18D, 0.18D);
+        }
+
+        server.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER,
+                SoundSource.HOSTILE, 1.25F, 0.85F);
+        server.playSound(null, target.blockPosition(), SoundEvents.GLASS_BREAK,
+                SoundSource.HOSTILE, 1.4F, 0.65F);
+        server.playSound(null, target.blockPosition(), SoundEvents.ANVIL_LAND,
+                SoundSource.HOSTILE, 1.3F, 0.7F);
+    }
+
+    private void applyBlackFlashHit(LivingEntity target) {
+        GojoDamage.pierce(target, GojoDamage.blackFlash(this.level(), this), 500.0F);
+        Vec3 away = target.position().subtract(this.position());
+        away = new Vec3(away.x, 0.0D, away.z);
+        if (away.lengthSqr() < 1.0E-4D) {
+            away = new Vec3(this.getLookAngle().x, 0.0D, this.getLookAngle().z);
+        }
+        if (away.lengthSqr() > 1.0E-4D) {
+            away = away.normalize();
+        }
+        target.setDeltaMovement(target.getDeltaMovement().add(away.scale(4.4D)).add(0.0D, 0.9D, 0.0D));
+        target.hurtMarked = true;
     }
 
     int blackFlashHitsRemaining() {
@@ -469,6 +495,17 @@ public class Gojo500MEntity extends Monster {
     @Override
     public boolean isPushable() {
         return false;
+    }
+
+    @Override
+    public boolean doHurtTarget(Entity entity) {
+        if (!(entity instanceof LivingEntity target) || !this.isEnemyTarget(target)) {
+            return false;
+        }
+        this.swing(InteractionHand.MAIN_HAND);
+        this.applyBlackFlashHit(target);
+        this.burstBlackFlash(target);
+        return true;
     }
 
     private static final class BlackFlashStanceGoal extends Goal {

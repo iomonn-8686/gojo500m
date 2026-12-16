@@ -59,8 +59,8 @@ public class FiveHundredMillionButtonItem extends BlockItem {
 
     @Nullable
     private static Entity findNearbyGojo(Level level, Player player) {
-        return level.getEntitiesOfClass(Entity.class, player.getBoundingBox().inflate(8.0D),
-                        entity -> entity != player && entity.isAlive() && entity.distanceToSqr(player) <= 64.0D
+        return level.getEntitiesOfClass(Entity.class, player.getBoundingBox().inflate(10.0D),
+                        entity -> entity != player && entity.isAlive() && entity.distanceToSqr(player) <= 100.0D
                                 && isExternalGojo(entity))
                 .stream()
                 .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player)))

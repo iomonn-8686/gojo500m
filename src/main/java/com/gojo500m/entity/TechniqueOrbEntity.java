@@ -21,7 +21,8 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -35,7 +36,9 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
             SynchedEntityData.defineId(TechniqueOrbEntity.class, EntityDataSerializers.BOOLEAN);
 
     private final Map<UUID, FrozenMobState> frozenMobs = new HashMap<>();
+    private final Map<UUID, Integer> lastEntityHitTicks = new HashMap<>();
     private int fieldTicks;
+    private double distanceTravelled;
 
     protected TechniqueOrbEntity(EntityType<? extends TechniqueOrbEntity> type, Level level) {
         super(type, level);
@@ -99,10 +102,27 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
 
     @Override
     public void tick() {
+        Vec3 previousPosition = this.position();
         super.tick();
         if (this.isRemoved()) {
             return;
         }
+        Vec3 currentPosition = this.position();
+        double stepDistance = currentPosition.distanceTo(previousPosition);
+        if (!this.isImpacted() && this.isPiercingTechnique()
+                && this.distanceTravelled + stepDistance >= 64.0D) {
+            double remainingDistance = 64.0D - this.distanceTravelled;
+            Vec3 endPoint = stepDistance > 1.0E-7D
+                    ? previousPosition.add(currentPosition.subtract(previousPosition).scale(remainingDistance / stepDistance))
+                    : currentPosition;
+            this.distanceTravelled = 64.0D;
+            this.burst(endPoint, this.getTechnique() == Technique.RED ? 10.0D : 4.0D,
+                    this.getTechnique() == Technique.RED ? 2000.0F : 5000.0F,
+                    this.getTechnique() == Technique.RED ? 7.0D : 2.5D,
+                    this.getTechnique() == Technique.ORANGE);
+            return;
+        }
+        this.distanceTravelled += stepDistance;
         if (this.level().isClientSide) {
             if (this.isImpacted()) {
                 this.spawnFieldParticles();
@@ -113,7 +133,7 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         }
 
         if (!this.isImpacted()) {
-            if (this.tickCount > 120) {
+            if (!this.isPiercingTechnique() && this.tickCount > 120) {
                 this.discard();
             }
             return;
@@ -134,26 +154,73 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
     }
 
     @Override
-    protected void onHit(HitResult result) {
+    protected void onHitEntity(EntityHitResult result) {
         if (this.level().isClientSide || this.isImpacted()) {
             return;
         }
-        Vec3 hitPosition = result.getLocation();
-        this.setPos(hitPosition.x, hitPosition.y, hitPosition.z);
-
-        switch (this.getTechnique()) {
-            case RED -> this.detonateRed(hitPosition);
-            case ORANGE -> this.detonateOrange(hitPosition);
-            case BLUE, YELLOW, GREEN -> {
-                this.entityData.set(IMPACTED, true);
-                this.setDeltaMovement(Vec3.ZERO);
-                this.setNoGravity(true);
-                if (this.level() instanceof ServerLevel server) {
-                    server.playSound(null, this.blockPosition(), SoundEvents.BEACON_ACTIVATE,
-                            SoundSource.HOSTILE, 1.4F, this.getTechnique().soundPitch);
-                }
-            }
+        if (this.isPiercingTechnique()) {
+            this.hitPiercingTarget(result.getEntity());
+        } else {
+            this.landAsField(result.getLocation());
         }
+    }
+
+    @Override
+    protected void onHitBlock(BlockHitResult result) {
+        if (this.level().isClientSide || this.isImpacted()) {
+            return;
+        }
+        if (this.isPiercingTechnique()) {
+            if (this.getTechnique() == Technique.RED) {
+                this.detonateRed(result.getLocation());
+            } else {
+                this.detonateOrange(result.getLocation());
+            }
+        } else {
+            this.landAsField(result.getLocation());
+        }
+    }
+
+    private void landAsField(Vec3 position) {
+        this.setPos(position.x, position.y, position.z);
+        this.entityData.set(IMPACTED, true);
+        this.setDeltaMovement(Vec3.ZERO);
+        this.setNoGravity(true);
+        if (this.level() instanceof ServerLevel server) {
+            server.playSound(null, this.blockPosition(), SoundEvents.BEACON_ACTIVATE,
+                    SoundSource.HOSTILE, 1.4F, this.getTechnique().soundPitch);
+        }
+    }
+
+    private void hitPiercingTarget(Entity target) {
+        if (!(target instanceof LivingEntity living) || !this.isEnemy(living)) {
+            return;
+        }
+        Integer lastHit = this.lastEntityHitTicks.get(living.getUUID());
+        if (lastHit != null && this.tickCount - lastHit < 5) {
+            return;
+        }
+        this.lastEntityHitTicks.put(living.getUUID(), this.tickCount);
+
+        boolean red = this.getTechnique() == Technique.RED;
+        this.damageTarget(living, red ? 2000.0F : 5000.0F);
+        Vec3 direction = this.getDeltaMovement().normalize();
+        double knockback = red ? 5.0D : 3.0D;
+        living.setDeltaMovement(living.getDeltaMovement().add(direction.scale(knockback))
+                .add(0.0D, red ? 0.9D : 0.55D, 0.0D));
+        living.hurtMarked = true;
+        if (!red) {
+            living.setSecondsOnFire(10);
+        }
+        if (this.level() instanceof ServerLevel server) {
+            server.sendParticles(new DustParticleOptions(this.getTechnique().color, 2.0F),
+                    living.getX(), living.getY() + living.getBbHeight() * 0.5D, living.getZ(),
+                    18, 0.35D, 0.45D, 0.35D, 0.08D);
+        }
+    }
+
+    private boolean isPiercingTechnique() {
+        return this.getTechnique() == Technique.RED || this.getTechnique() == Technique.ORANGE;
     }
 
     private void detonateRed(Vec3 center) {

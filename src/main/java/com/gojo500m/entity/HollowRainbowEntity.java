@@ -9,11 +9,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-import org.jetbrains.annotations.Nullable;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public class HollowRainbowEntity extends ThrowableProjectile {
     private static final int[] RAINBOW_RGB = {
@@ -29,7 +31,8 @@ public class HollowRainbowEntity extends ThrowableProjectile {
             new Vector3f(0.72F, 0.15F, 1.0F)
     };
 
-    private int life;
+    private final Map<UUID, Integer> lastEntityHitTicks = new HashMap<>();
+    private double distanceTravelled;
     private boolean detonated;
 
     public HollowRainbowEntity(EntityType<? extends ThrowableProjectile> type, Level level) {
@@ -97,17 +100,26 @@ public class HollowRainbowEntity extends ThrowableProjectile {
 
     @Override
     public void tick() {
+        Vec3 previousPosition = this.position();
         super.tick();
         if (this.detonated || this.isRemoved()) {
             return;
         }
+        Vec3 currentPosition = this.position();
+        double stepDistance = currentPosition.distanceTo(previousPosition);
+        if (this.distanceTravelled + stepDistance >= 64.0D) {
+            double remainingDistance = 64.0D - this.distanceTravelled;
+            Vec3 endPoint = stepDistance > 1.0E-7D
+                    ? previousPosition.add(currentPosition.subtract(previousPosition).scale(remainingDistance / stepDistance))
+                    : currentPosition;
+            this.distanceTravelled = 64.0D;
+            this.detonate(endPoint);
+            return;
+        }
+        this.distanceTravelled += stepDistance;
         if (this.level().isClientSide) {
             this.spawnTrail();
             return;
-        }
-        this.life++;
-        if (this.life > 80) {
-            this.detonate(null);
         }
     }
 
@@ -134,26 +146,41 @@ public class HollowRainbowEntity extends ThrowableProjectile {
     }
 
     @Override
-    protected void onHit(HitResult result) {
-        this.detonate(result);
+    protected void onHitEntity(EntityHitResult result) {
+        if (this.level().isClientSide || this.detonated
+                || !(result.getEntity() instanceof LivingEntity living)) {
+            return;
+        }
+        Entity owner = this.getOwner();
+        if (living == owner || living instanceof Gojo500MEntity
+                || owner instanceof Gojo500MEntity gojo && !gojo.isEnemyTarget(living)) {
+            return;
+        }
+        Integer lastHit = this.lastEntityHitTicks.get(living.getUUID());
+        if (lastHit != null && this.tickCount - lastHit < 5) {
+            return;
+        }
+        this.lastEntityHitTicks.put(living.getUUID(), this.tickCount);
+        GojoDamage.pierce(living, GojoDamage.hollowRainbow(this.level(), this, owner), 5000.0F);
+        Vec3 direction = this.getDeltaMovement().normalize();
+        living.setDeltaMovement(living.getDeltaMovement().add(direction.scale(3.0D)).add(0.0D, 0.7D, 0.0D));
+        living.hurtMarked = true;
     }
 
-    private void detonate(@Nullable HitResult result) {
+    @Override
+    protected void onHitBlock(BlockHitResult result) {
+        this.detonate(result.getLocation());
+    }
+
+    private void detonate(Vec3 pos) {
         if (this.detonated || this.level().isClientSide) {
             return;
         }
         this.detonated = true;
-        Vec3 pos = result != null ? result.getLocation() : this.position();
         Entity owner = this.getOwner();
-        if (result instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof LivingEntity living) {
-            GojoDamage.pierce(living, GojoDamage.hollowRainbow(this.level(), this, owner), 5000.0F);
-        }
         AABB area = new AABB(pos, pos).inflate(8.0D);
         for (LivingEntity living : this.level().getEntitiesOfClass(LivingEntity.class, area,
                 entity -> entity.isAlive() && entity != owner && !(entity instanceof Gojo500MEntity))) {
-            if (result instanceof EntityHitResult entityHit && entityHit.getEntity() == living) {
-                continue;
-            }
             GojoDamage.pierce(living, GojoDamage.hollowRainbow(this.level(), this, owner), 5000.0F);
         }
         this.level().explode(owner, pos.x, pos.y, pos.z, 12.0F, Level.ExplosionInteraction.TNT);
