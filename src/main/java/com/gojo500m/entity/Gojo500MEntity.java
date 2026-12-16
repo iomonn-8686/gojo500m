@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -135,6 +136,24 @@ public class Gojo500MEntity extends Monster {
     }
 
     @Override
+    public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        ItemStack held = player.getItemInHand(hand);
+        if (player.isShiftKeyDown() && isJujutsuCraftHeadwear(held)) {
+            if (!this.level().isClientSide) {
+                ItemStack headwear = held.copy();
+                headwear.setCount(1);
+                this.setItemSlot(EquipmentSlot.HEAD, headwear);
+                this.setDropChance(EquipmentSlot.HEAD, 0.0F);
+                if (!player.getAbilities().instabuild) {
+                    held.shrink(1);
+                }
+            }
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
+        return super.mobInteract(player, hand);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (!this.level().isClientSide && this.tickCount % 20 == 0) {
@@ -191,19 +210,45 @@ public class Gojo500MEntity extends Monster {
     }
 
     private void equipGojoGear() {
-        this.equipGojoItem(EquipmentSlot.HEAD);
+        this.equipRandomGojoHeadwear();
         this.equipGojoItem(EquipmentSlot.CHEST);
         this.equipGojoItem(EquipmentSlot.LEGS);
         this.equipGojoItem(EquipmentSlot.FEET);
     }
 
+    private void equipRandomGojoHeadwear() {
+        int style = this.random.nextInt(4);
+        if (style == 3) {
+            this.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+            this.setDropChance(EquipmentSlot.HEAD, 0.0F);
+            return;
+        }
+
+        String[][] styles = {
+                {"glasses", "sunglasses", "サングラス"},
+                {"bandage", "包帯"},
+                {"blindfold", "eye_mask", "目隠し"}
+        };
+        ItemStack headwear = this.findHeadwear(styles[style]);
+        this.setItemSlot(EquipmentSlot.HEAD, headwear);
+        this.setDropChance(EquipmentSlot.HEAD, 0.0F);
+    }
+
+    private ItemStack findHeadwear(String... terms) {
+        List<ItemStack> matches = ForgeRegistries.ITEMS.getEntries().stream()
+                .filter(entry -> JUJUTSUCRAFT_NAMESPACE.equals(entry.getKey().getNamespace()))
+                .filter(entry -> isEligibleHeadwear(entry.getKey().getPath(), entry.getValue(), terms))
+                .map(entry -> new ItemStack(entry.getValue()))
+                .toList();
+        return matches.isEmpty() ? ItemStack.EMPTY : matches.get(this.random.nextInt(matches.size()));
+    }
+
     private void equipGojoItem(EquipmentSlot slot) {
         ItemStack stack = ForgeRegistries.ITEMS.getEntries().stream()
                 .filter(entry -> JUJUTSUCRAFT_NAMESPACE.equals(entry.getKey().getNamespace()))
-                .filter(entry -> slot == EquipmentSlot.HEAD
-                        ? isWearableHeadItem(entry.getKey().getPath(), entry.getValue())
-                        : entry.getValue() instanceof ArmorItem armor && armor.getEquipmentSlot() == slot)
-                .filter(entry -> isGojoWearable(entry.getKey().getPath(), entry.getValue(), slot))
+                .filter(entry -> entry.getValue() instanceof ArmorItem armor
+                        && armor.getEquipmentSlot() == slot)
+                .filter(entry -> isGojoWearable(entry.getKey().getPath(), entry.getValue()))
                 .sorted(Comparator.comparingInt(entry ->
                         -wearableMatchScore(entry.getKey().getPath(), entry.getValue())))
                 .map(entry -> new ItemStack(entry.getValue()))
@@ -215,21 +260,37 @@ public class Gojo500MEntity extends Monster {
         }
     }
 
-    private static boolean isWearableHeadItem(String path, Item item) {
+    private static boolean isEligibleHeadwear(String path, Item item, String... terms) {
+        if (!(item instanceof ArmorItem armor) || armor.getEquipmentSlot() != EquipmentSlot.HEAD) {
+            return false;
+        }
         String searchableName = (path + " " + item.getDescriptionId() + " "
                 + Component.translatable(item.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
-        return item instanceof ArmorItem armor && armor.getEquipmentSlot() == EquipmentSlot.HEAD
-                || containsAny(searchableName,
-                "sunglass", "glasses", "eyewear", "サングラス", "眼鏡", "メガネ");
+        if (containsAny(searchableName, "miguel", "hat", "cap", "beret", "helmet")) {
+            return false;
+        }
+        return containsAny(searchableName, terms);
     }
 
-    private static boolean isGojoWearable(String path, Item item, EquipmentSlot slot) {
+    public static boolean isJujutsuCraftHeadwear(ItemStack stack) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)
+                || armor.getEquipmentSlot() != EquipmentSlot.HEAD) {
+            return false;
+        }
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (id == null || !JUJUTSUCRAFT_NAMESPACE.equals(id.getNamespace())) {
+            return false;
+        }
+        String searchableName = (id.getPath() + " " + stack.getItem().getDescriptionId() + " "
+                + Component.translatable(stack.getItem().getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+        return !containsAny(searchableName, "miguel", "hat", "cap", "beret", "helmet")
+                && containsAny(searchableName, "glasses", "sunglasses", "サングラス",
+                "bandage", "包帯", "blindfold", "eye_mask", "目隠し");
+    }
+
+    private static boolean isGojoWearable(String path, Item item) {
         String searchableName = (path + " " + item.getDescriptionId() + " "
                 + Component.translatable(item.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
-        if (slot == EquipmentSlot.HEAD
-                && containsAny(searchableName, "sunglass", "glasses", "eyewear", "サングラス", "眼鏡", "メガネ")) {
-            return true;
-        }
         return containsAny(searchableName, "gojo", "satoru", "五条", "ごじょう")
                 || containsAny(searchableName, "jujutsu_high", "high_school", "uniform", "gakuran",
                 "高専", "制服");
@@ -241,9 +302,6 @@ public class Gojo500MEntity extends Monster {
         int score = 0;
         if (containsAny(searchableName, "gojo", "satoru", "五条", "ごじょう")) {
             score += 100;
-        }
-        if (containsAny(searchableName, "sunglass", "glasses", "eyewear", "サングラス", "眼鏡", "メガネ")) {
-            score += 200;
         }
         if (containsAny(searchableName, "jujutsu_high", "high_school", "uniform", "gakuran",
                 "高専", "制服")) {

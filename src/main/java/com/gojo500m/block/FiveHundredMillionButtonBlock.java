@@ -18,6 +18,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
@@ -31,6 +32,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 public class FiveHundredMillionButtonBlock extends Block {
     private static final VoxelShape SHAPE = Block.box(3.0D, 0.0D, 3.0D, 13.0D, 4.0D, 13.0D);
@@ -153,6 +156,12 @@ public class FiveHundredMillionButtonBlock extends Block {
         }
         awakened.finalizeSpawn(level, level.getCurrentDifficultyAt(normalGojo.blockPosition()),
                 MobSpawnType.EVENT, null, null);
+        if (normalGojo instanceof LivingEntity living) {
+            for (EquipmentSlot slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+                    EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
+                awakened.setItemSlot(slot, living.getItemBySlot(slot).copy());
+            }
+        }
         if (level.addFreshEntity(awakened)) {
             normalGojo.discard();
         } else {
