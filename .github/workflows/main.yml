@@ -9,9 +9,11 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Fix DamageTypes and Build
+      - name: Fix Code and Build
         run: |
           find src -name "*.java" -exec sed -i 's/DamageTypes\.OUT_OF_WORLD/DamageTypes.FELL_OUT_OF_WORLD/g' {} +
+          sed -i 's/entry\.getKey()\.getNamespace()/entry.getKey().location().getNamespace()/g' src/main/java/com/gojo500m/entity/Gojo500MEntity.java
+          sed -i 's/entry\.getKey()\.getPath()/entry.getKey().location().getPath()/g' src/main/java/com/gojo500m/entity/Gojo500MEntity.java
           if [ ! -f ./gradlew ]; then
             gradle wrapper --gradle-version 8.8
           fi
