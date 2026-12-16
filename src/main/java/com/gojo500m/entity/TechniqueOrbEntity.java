@@ -17,7 +17,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -84,16 +83,6 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         return 0.0F;
     }
 
-    @Override
-    public boolean ignoreExplosion() {
-        return true;
-    }
-
-    @Override
-    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
-        return false;
-    }
-
     public abstract Technique getTechnique();
 
     public boolean isImpacted() {
@@ -109,13 +98,16 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         }
         Vec3 currentPosition = this.position();
         double stepDistance = currentPosition.distanceTo(previousPosition);
+        boolean reachedRangeLimit = this.distanceTravelled + stepDistance >= 60.0D;
         if (!this.isImpacted() && this.isPiercingTechnique()
-                && this.distanceTravelled + stepDistance >= 64.0D) {
-            double remainingDistance = 64.0D - this.distanceTravelled;
-            Vec3 endPoint = stepDistance > 1.0E-7D
+                && (this.tickCount >= 50 || reachedRangeLimit)) {
+            double remainingDistance = 60.0D - this.distanceTravelled;
+            Vec3 endPoint = reachedRangeLimit && stepDistance > 1.0E-7D
                     ? previousPosition.add(currentPosition.subtract(previousPosition).scale(remainingDistance / stepDistance))
                     : currentPosition;
-            this.distanceTravelled = 64.0D;
+            if (reachedRangeLimit) {
+                this.distanceTravelled = 60.0D;
+            }
             this.burst(endPoint, this.getTechnique() == Technique.RED ? 10.0D : 4.0D,
                     this.getTechnique() == Technique.RED ? 2000.0F : 5000.0F,
                     this.getTechnique() == Technique.RED ? 7.0D : 2.5D,
@@ -293,16 +285,6 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
             entity.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 3, 4, true, false, false));
             entity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 3, 4, true, false, false));
         }
-        for (Projectile projectile : this.level().getEntitiesOfClass(Projectile.class, area,
-                candidate -> candidate != this && candidate.distanceToSqr(center) <= 64.0D
-                        && this.isHostileProjectile(candidate))) {
-            projectile.discard();
-        }
-    }
-
-    private boolean isHostileProjectile(Projectile projectile) {
-        Entity shooter = projectile.getOwner();
-        return shooter == null || shooter instanceof LivingEntity living && this.isEnemy(living);
     }
 
     private void freeze(Mob mob) {

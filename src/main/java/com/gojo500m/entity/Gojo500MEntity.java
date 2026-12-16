@@ -1,6 +1,7 @@
 package com.gojo500m.entity;
 
 import com.gojo500m.combat.GojoDamage;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -9,8 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -33,7 +33,10 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.phys.Vec3;
@@ -41,25 +44,32 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 public class Gojo500MEntity extends Monster {
+    private static final String JUJUTSUCRAFT_NAMESPACE = "jujutsucraft";
     private int rainbowCooldown;
     private int blackFlashCooldown;
     private int rainbowShotsRemaining;
     private int blackFlashHitsRemaining;
     private int rainbowNextShot = -1;
     private int blackFlashNextHit = -1;
-    private int barrierEffectCooldown;
     private int techniqueCooldown;
     private int techniqueIndex;
     private int domainCooldown;
     private int domainTicksRemaining;
     private int domainElapsedTicks;
     private final Map<UUID, DomainMobState> domainLockedMobs = new HashMap<>();
+    private boolean jujutsuEffectsResolved;
+    private List<MobEffect> infinityEffects = List.of();
+    private List<MobEffect> sixEyesEffects = List.of();
 
     public Gojo500MEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -72,7 +82,6 @@ public class Gojo500MEntity extends Monster {
                 .add(Attributes.MAX_HEALTH, 10000.0D)
                 .add(Attributes.ATTACK_DAMAGE, 100.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.45D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 .add(Attributes.FOLLOW_RANGE, 64.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 2.0D);
     }
@@ -111,6 +120,7 @@ public class Gojo500MEntity extends Monster {
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, reason, spawnData, tag);
         this.setPersistenceRequired();
         this.setHealth(this.getMaxHealth());
+        this.equipGojoGear();
         return data;
     }
 
@@ -125,73 +135,121 @@ public class Gojo500MEntity extends Monster {
     }
 
     @Override
-    public boolean hurt(DamageSource source, float amount) {
-        if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.OUT_OF_WORLD)) {
-            return super.hurt(source, amount);
+    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && this.tickCount % 20 == 0) {
+            this.refreshEnhancedEffects();
         }
-        this.aggroFrom(source.getEntity());
-        this.showBarrier();
+    }
+
+    private void refreshEnhancedEffects() {
+        this.resolveJujutsuEffects();
+        this.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 25, 0, true, false, false));
+        this.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 25, 3, true, false, false));
+        this.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 25, 9, true, false, false));
+        this.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 25, 2, true, false, false));
+        for (MobEffect effect : this.infinityEffects) {
+            this.addEffect(new MobEffectInstance(effect, 25, 0, true, false, false));
+        }
+        for (MobEffect effect : this.sixEyesEffects) {
+            this.addEffect(new MobEffectInstance(effect, 25, 9, true, false, false));
+        }
+    }
+
+    private void resolveJujutsuEffects() {
+        if (this.jujutsuEffectsResolved) {
+            return;
+        }
+        List<MobEffect> infinity = new ArrayList<>();
+        List<MobEffect> sixEyes = new ArrayList<>();
+        for (MobEffect effect : ForgeRegistries.MOB_EFFECTS.getValues()) {
+            ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
+            if (id == null || !JUJUTSUCRAFT_NAMESPACE.equals(id.getNamespace())) {
+                continue;
+            }
+            String searchableName = (id.getPath() + " " + effect.getDescriptionId() + " "
+                    + Component.translatable(effect.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+            if (containsAny(searchableName, "infinity", "mukagen", "無下限")) {
+                infinity.add(effect);
+            }
+            if (containsAny(searchableName, "six_eyes", "sixeyes", "rikugan", "六眼")) {
+                sixEyes.add(effect);
+            }
+        }
+        this.infinityEffects = List.copyOf(infinity);
+        this.sixEyesEffects = List.copyOf(sixEyes);
+        this.jujutsuEffectsResolved = true;
+    }
+
+    private static boolean containsAny(String value, String... names) {
+        for (String name : names) {
+            if (value.contains(name)) {
+                return true;
+            }
+        }
         return false;
     }
 
-    @Override
-    protected void actuallyHurt(DamageSource source, float amount) {
-        if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.OUT_OF_WORLD)) {
-            super.actuallyHurt(source, amount);
-            return;
-        }
-        this.showBarrier();
+    private void equipGojoGear() {
+        this.equipGojoItem(EquipmentSlot.HEAD);
+        this.equipGojoItem(EquipmentSlot.CHEST);
+        this.equipGojoItem(EquipmentSlot.LEGS);
+        this.equipGojoItem(EquipmentSlot.FEET);
     }
 
-    private void aggroFrom(@Nullable Entity attacker) {
-        if (!(attacker instanceof LivingEntity living) || living == this || living instanceof Gojo500MEntity) {
-            return;
-        }
-        if (living instanceof Player player && (player.isCreative() || player.isSpectator())) {
-            return;
-        }
-        this.setLastHurtByMob(living);
-        this.setTarget(living);
-    }
-
-    public void showBarrier() {
-        if (this.barrierEffectCooldown > 0 || !(this.level() instanceof ServerLevel server)) {
-            return;
-        }
-        this.barrierEffectCooldown = 4;
-        double x = this.getX();
-        double y = this.getY() + this.getBbHeight() * 0.65D;
-        double z = this.getZ();
-        server.sendParticles(ParticleTypes.END_ROD, x, y, z, 40, 0.75D, 0.9D, 0.75D, 0.12D);
-        server.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x, y, z, 28, 0.6D, 0.8D, 0.6D, 0.02D);
-        server.playSound(null, this.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.1F, 1.5F);
-    }
-
-    @Override
-    public void aiStep() {
-        super.aiStep();
-        if (!this.level().isClientSide) {
-            this.setRemainingFireTicks(0);
-            if (this.barrierEffectCooldown > 0) {
-                this.barrierEffectCooldown--;
-            }
-            this.stopNearbyProjectiles();
+    private void equipGojoItem(EquipmentSlot slot) {
+        ItemStack stack = ForgeRegistries.ITEMS.getEntries().stream()
+                .filter(entry -> JUJUTSUCRAFT_NAMESPACE.equals(entry.getKey().getNamespace()))
+                .filter(entry -> slot == EquipmentSlot.HEAD
+                        ? isWearableHeadItem(entry.getKey().getPath(), entry.getValue())
+                        : entry.getValue() instanceof ArmorItem armor && armor.getEquipmentSlot() == slot)
+                .filter(entry -> isGojoWearable(entry.getKey().getPath(), entry.getValue(), slot))
+                .sorted(Comparator.comparingInt(entry ->
+                        -wearableMatchScore(entry.getKey().getPath(), entry.getValue())))
+                .map(entry -> new ItemStack(entry.getValue()))
+                .findFirst()
+                .orElse(ItemStack.EMPTY);
+        if (!stack.isEmpty()) {
+            this.setItemSlot(slot, stack);
+            this.setDropChance(slot, 0.0F);
         }
     }
 
-    private void stopNearbyProjectiles() {
-        if (!(this.level() instanceof ServerLevel server)) {
-            return;
+    private static boolean isWearableHeadItem(String path, Item item) {
+        String searchableName = (path + " " + item.getDescriptionId() + " "
+                + Component.translatable(item.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+        return item instanceof ArmorItem armor && armor.getEquipmentSlot() == EquipmentSlot.HEAD
+                || containsAny(searchableName,
+                "sunglass", "glasses", "eyewear", "サングラス", "眼鏡", "メガネ");
+    }
+
+    private static boolean isGojoWearable(String path, Item item, EquipmentSlot slot) {
+        String searchableName = (path + " " + item.getDescriptionId() + " "
+                + Component.translatable(item.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+        if (slot == EquipmentSlot.HEAD
+                && containsAny(searchableName, "sunglass", "glasses", "eyewear", "サングラス", "眼鏡", "メガネ")) {
+            return true;
         }
-        for (Projectile projectile : server.getEntitiesOfClass(
-                Projectile.class,
-                this.getBoundingBox().inflate(4.0D),
-                candidate -> candidate.isAlive() && candidate.position().distanceToSqr(this.position()) <= 16.0D)) {
-            projectile.setDeltaMovement(Vec3.ZERO);
-            projectile.setNoGravity(true);
-            server.sendParticles(ParticleTypes.END_ROD, projectile.getX(), projectile.getY(), projectile.getZ(),
-                    3, 0.18D, 0.18D, 0.18D, 0.005D);
+        return containsAny(searchableName, "gojo", "satoru", "五条", "ごじょう")
+                || containsAny(searchableName, "jujutsu_high", "high_school", "uniform", "gakuran",
+                "高専", "制服");
+    }
+
+    private static int wearableMatchScore(String path, Item item) {
+        String searchableName = (path + " " + item.getDescriptionId() + " "
+                + Component.translatable(item.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+        int score = 0;
+        if (containsAny(searchableName, "gojo", "satoru", "五条", "ごじょう")) {
+            score += 100;
         }
+        if (containsAny(searchableName, "sunglass", "glasses", "eyewear", "サングラス", "眼鏡", "メガネ")) {
+            score += 200;
+        }
+        if (containsAny(searchableName, "jujutsu_high", "high_school", "uniform", "gakuran",
+                "高専", "制服")) {
+            score += 25;
+        }
+        return score;
     }
 
     @Override
@@ -490,11 +548,6 @@ public class Gojo500MEntity extends Monster {
         this.techniqueCooldown = tag.getInt("TechniqueCooldown");
         this.techniqueIndex = tag.getInt("TechniqueIndex");
         this.domainCooldown = tag.getInt("DomainCooldown");
-    }
-
-    @Override
-    public boolean isPushable() {
-        return false;
     }
 
     @Override

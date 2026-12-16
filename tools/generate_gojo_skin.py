@@ -148,8 +148,22 @@ def main() -> None:
             pix(buf, x, y, CLEAR)
 
     out = Path(__file__).resolve().parents[1] / "src/main/resources/assets/gojo500m/textures/entity/gojo_500m.png"
-    write_png(out, buf)
-    print(out)
+    if out.exists():
+        with out.open("rb") as skin_file:
+            header = skin_file.read(24)
+        is_high_resolution = (
+            len(header) == 24
+            and header[:8] == b"\x89PNG\r\n\x1a\n"
+            and struct.unpack(">II", header[16:24]) == (256, 256)
+        )
+        if is_high_resolution:
+            print(f"Preserving existing 256x256 skin: {out}")
+        else:
+            write_png(out, buf)
+            print(out)
+    else:
+        write_png(out, buf)
+        print(out)
 
     button_texture = bytearray(CLEAR * (16 * 16))
     for y in range(16):

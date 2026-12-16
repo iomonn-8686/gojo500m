@@ -19,7 +19,6 @@ public final class ModEntities {
             () -> EntityType.Builder.of(Gojo500MEntity::new, MobCategory.MONSTER)
                     .sized(0.6F, 1.95F)
                     .clientTrackingRange(80)
-                    .fireImmune()
                     .build("gojo_500m"));
 
     public static final RegistryObject<EntityType<HollowRainbowEntity>> HOLLOW_RAINBOW = ENTITY_TYPES.register("hollow_rainbow",

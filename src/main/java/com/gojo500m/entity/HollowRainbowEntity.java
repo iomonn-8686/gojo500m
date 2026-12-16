@@ -71,16 +71,6 @@ public class HollowRainbowEntity extends ThrowableProjectile {
     }
 
     @Override
-    public boolean ignoreExplosion() {
-        return true;
-    }
-
-    @Override
-    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
-        return false;
-    }
-
-    @Override
     public boolean shouldRenderAtSqrDistance(double distance) {
         return distance < 16384.0D;
     }
@@ -107,12 +97,15 @@ public class HollowRainbowEntity extends ThrowableProjectile {
         }
         Vec3 currentPosition = this.position();
         double stepDistance = currentPosition.distanceTo(previousPosition);
-        if (this.distanceTravelled + stepDistance >= 64.0D) {
-            double remainingDistance = 64.0D - this.distanceTravelled;
-            Vec3 endPoint = stepDistance > 1.0E-7D
+        boolean reachedRangeLimit = this.distanceTravelled + stepDistance >= 60.0D;
+        if (this.tickCount >= 50 || reachedRangeLimit) {
+            double remainingDistance = 60.0D - this.distanceTravelled;
+            Vec3 endPoint = reachedRangeLimit && stepDistance > 1.0E-7D
                     ? previousPosition.add(currentPosition.subtract(previousPosition).scale(remainingDistance / stepDistance))
                     : currentPosition;
-            this.distanceTravelled = 64.0D;
+            if (reachedRangeLimit) {
+                this.distanceTravelled = 60.0D;
+            }
             this.detonate(endPoint);
             return;
         }

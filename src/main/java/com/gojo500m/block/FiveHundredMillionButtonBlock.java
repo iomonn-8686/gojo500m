@@ -19,6 +19,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -145,6 +146,11 @@ public class FiveHundredMillionButtonBlock extends Block {
 
         awakened.moveTo(normalGojo.getX(), normalGojo.getY(), normalGojo.getZ(),
                 normalGojo.getYRot(), normalGojo.getXRot());
+        if (normalGojo instanceof LivingEntity living) {
+            for (MobEffectInstance effect : living.getActiveEffects()) {
+                awakened.addEffect(new MobEffectInstance(effect));
+            }
+        }
         awakened.finalizeSpawn(level, level.getCurrentDifficultyAt(normalGojo.blockPosition()),
                 MobSpawnType.EVENT, null, null);
         if (level.addFreshEntity(awakened)) {
