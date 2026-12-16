@@ -16,6 +16,10 @@ public final class ClientSetup {
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.GOJO_500M.get(), Gojo500MRenderer::new);
         event.registerEntityRenderer(ModEntities.HOLLOW_RAINBOW.get(), HollowRainbowRenderer::new);
-        event.registerEntityRenderer(ModEntities.TECHNIQUE_ORB.get(), TechniqueOrbRenderer::new);
+        event.registerEntityRenderer(ModEntities.RED_TECHNIQUE.get(), context -> new TechniqueOrbRenderer<>(context));
+        event.registerEntityRenderer(ModEntities.BLUE_TECHNIQUE.get(), context -> new TechniqueOrbRenderer<>(context));
+        event.registerEntityRenderer(ModEntities.YELLOW_TECHNIQUE.get(), context -> new TechniqueOrbRenderer<>(context));
+        event.registerEntityRenderer(ModEntities.GREEN_TECHNIQUE.get(), context -> new TechniqueOrbRenderer<>(context));
+        event.registerEntityRenderer(ModEntities.ORANGE_TECHNIQUE.get(), context -> new TechniqueOrbRenderer<>(context));
     }
 }

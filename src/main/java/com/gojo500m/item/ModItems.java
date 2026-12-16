@@ -15,7 +15,7 @@ public final class ModItems {
             DeferredRegister.create(ForgeRegistries.ITEMS, Gojo500MMod.MODID);
 
     public static final RegistryObject<Item> GOJO_500M_SPAWN_EGG = ITEMS.register("gojo_500m_spawn_egg",
-            () -> new ForgeSpawnEggItem(ModEntities.GOJO_500M, 0xF4F7FB, 0x121218, new Item.Properties()));
+            () -> new ForgeSpawnEggItem(ModEntities.GOJO_500M, 0xF4F7FB, 0x57DDEB, new Item.Properties()));
 
     public static final RegistryObject<Item> FIVE_HUNDRED_MILLION_BUTTON = ITEMS.register(
             "five_hundred_million_button",

@@ -30,13 +30,45 @@ public final class ModEntities {
                     .fireImmune()
                     .build("hollow_rainbow"));
 
-    public static final RegistryObject<EntityType<TechniqueOrbEntity>> TECHNIQUE_ORB = ENTITY_TYPES.register("technique_orb",
-            () -> EntityType.Builder.<TechniqueOrbEntity>of(TechniqueOrbEntity::new, MobCategory.MISC)
+    public static final RegistryObject<EntityType<RedTechniqueEntity>> RED_TECHNIQUE = ENTITY_TYPES.register("technique_red_orb",
+            () -> EntityType.Builder.<RedTechniqueEntity>of(RedTechniqueEntity::new, MobCategory.MISC)
                     .sized(0.8F, 0.8F)
                     .clientTrackingRange(128)
                     .updateInterval(1)
                     .fireImmune()
-                    .build("technique_orb"));
+                    .build("technique_red_orb"));
+
+    public static final RegistryObject<EntityType<BlueTechniqueEntity>> BLUE_TECHNIQUE = ENTITY_TYPES.register("technique_blue_orb",
+            () -> EntityType.Builder.<BlueTechniqueEntity>of(BlueTechniqueEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.8F)
+                    .clientTrackingRange(128)
+                    .updateInterval(1)
+                    .fireImmune()
+                    .build("technique_blue_orb"));
+
+    public static final RegistryObject<EntityType<YellowTechniqueEntity>> YELLOW_TECHNIQUE = ENTITY_TYPES.register("technique_yellow_orb",
+            () -> EntityType.Builder.<YellowTechniqueEntity>of(YellowTechniqueEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.8F)
+                    .clientTrackingRange(128)
+                    .updateInterval(1)
+                    .fireImmune()
+                    .build("technique_yellow_orb"));
+
+    public static final RegistryObject<EntityType<GreenTechniqueEntity>> GREEN_TECHNIQUE = ENTITY_TYPES.register("technique_green_orb",
+            () -> EntityType.Builder.<GreenTechniqueEntity>of(GreenTechniqueEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.8F)
+                    .clientTrackingRange(128)
+                    .updateInterval(1)
+                    .fireImmune()
+                    .build("technique_green_orb"));
+
+    public static final RegistryObject<EntityType<OrangeTechniqueEntity>> ORANGE_TECHNIQUE = ENTITY_TYPES.register("technique_orange_orb",
+            () -> EntityType.Builder.<OrangeTechniqueEntity>of(OrangeTechniqueEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.8F)
+                    .clientTrackingRange(128)
+                    .updateInterval(1)
+                    .fireImmune()
+                    .build("technique_orange_orb"));
 
     private ModEntities() {
     }

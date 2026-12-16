@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 
-public class TechniqueOrbRenderer extends EntityRenderer<TechniqueOrbEntity> {
+public class TechniqueOrbRenderer<T extends TechniqueOrbEntity> extends EntityRenderer<T> {
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(Gojo500MMod.MODID, "textures/entity/gojo_500m.png");
 
@@ -17,7 +17,7 @@ public class TechniqueOrbRenderer extends EntityRenderer<TechniqueOrbEntity> {
     }
 
     @Override
-    public void render(TechniqueOrbEntity entity, float yaw, float partialTicks,
+    public void render(T entity, float yaw, float partialTicks,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         poseStack.pushPose();
         poseStack.translate(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
@@ -35,7 +35,7 @@ public class TechniqueOrbRenderer extends EntityRenderer<TechniqueOrbEntity> {
     }
 
     @Override
-    public ResourceLocation getTextureLocation(TechniqueOrbEntity entity) {
+    public ResourceLocation getTextureLocation(T entity) {
         return TEXTURE;
     }
 }

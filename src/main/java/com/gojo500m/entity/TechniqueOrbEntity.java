@@ -1,11 +1,11 @@
 package com.gojo500m.entity;
 
 import com.gojo500m.combat.GojoDamage;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -30,23 +30,20 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-public class TechniqueOrbEntity extends ThrowableProjectile {
-    private static final EntityDataAccessor<Integer> TECHNIQUE_ID =
-            SynchedEntityData.defineId(TechniqueOrbEntity.class, EntityDataSerializers.INT);
+public abstract class TechniqueOrbEntity extends ThrowableProjectile {
     private static final EntityDataAccessor<Boolean> IMPACTED =
             SynchedEntityData.defineId(TechniqueOrbEntity.class, EntityDataSerializers.BOOLEAN);
 
     private final Map<UUID, FrozenMobState> frozenMobs = new HashMap<>();
     private int fieldTicks;
 
-    public TechniqueOrbEntity(EntityType<? extends TechniqueOrbEntity> type, Level level) {
+    protected TechniqueOrbEntity(EntityType<? extends TechniqueOrbEntity> type, Level level) {
         super(type, level);
         this.setNoGravity(true);
     }
 
-    public TechniqueOrbEntity(Level level, LivingEntity owner, Technique technique) {
-        super(ModEntities.TECHNIQUE_ORB.get(), owner, level);
-        this.entityData.set(TECHNIQUE_ID, technique.ordinal());
+    protected TechniqueOrbEntity(EntityType<? extends TechniqueOrbEntity> type, Level level, LivingEntity owner) {
+        super(type, owner, level);
         this.setNoGravity(true);
         this.setGlowingTag(true);
     }
@@ -61,7 +58,13 @@ public class TechniqueOrbEntity extends ThrowableProjectile {
         }
         direction = direction.normalize();
 
-        TechniqueOrbEntity orb = new TechniqueOrbEntity(shooter.level(), shooter, technique);
+        TechniqueOrbEntity orb = switch (technique) {
+            case RED -> new RedTechniqueEntity(shooter.level(), shooter);
+            case BLUE -> new BlueTechniqueEntity(shooter.level(), shooter);
+            case YELLOW -> new YellowTechniqueEntity(shooter.level(), shooter);
+            case GREEN -> new GreenTechniqueEntity(shooter.level(), shooter);
+            case ORANGE -> new OrangeTechniqueEntity(shooter.level(), shooter);
+        };
         Vec3 start = eye.add(direction.scale(1.2D));
         orb.setPos(start.x, start.y, start.z);
         orb.shoot(direction.x, direction.y, direction.z, 2.2F, 0.0F);
@@ -70,7 +73,6 @@ public class TechniqueOrbEntity extends ThrowableProjectile {
 
     @Override
     protected void defineSynchedData() {
-        this.entityData.define(TECHNIQUE_ID, Technique.RED.ordinal());
         this.entityData.define(IMPACTED, false);
     }
 
@@ -89,9 +91,7 @@ public class TechniqueOrbEntity extends ThrowableProjectile {
         return false;
     }
 
-    public Technique getTechnique() {
-        return Technique.byId(this.entityData.get(TECHNIQUE_ID));
-    }
+    public abstract Technique getTechnique();
 
     public boolean isImpacted() {
         return this.entityData.get(IMPACTED);
@@ -357,9 +357,5 @@ public class TechniqueOrbEntity extends ThrowableProjectile {
             return this.rgb;
         }
 
-        private static Technique byId(int id) {
-            Technique[] techniques = values();
-            return id >= 0 && id < techniques.length ? techniques[id] : RED;
-        }
     }
 }
