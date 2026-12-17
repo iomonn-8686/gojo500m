@@ -268,24 +268,9 @@ public class Gojo500MEntity extends Monster {
         for (MobEffect effect : this.reverseEffects) {
             this.addEffect(new MobEffectInstance(effect, 25, 0, true, false, false));
         }
-
-        if (this.tickCount % 10 == 0) {
-            this.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + 600.0F));
-        }
-
-        if (this.tickCount % 40 == 0) {
-            this.setAnimation(2, 12);
-            if (this.level() instanceof ServerLevel server) {
-                double x = this.getX();
-                double y = this.getY() + this.getBbHeight() * 0.65D;
-                double z = this.getZ();
-                server.sendParticles(ParticleTypes.END_ROD, x, y, z, 24,
-                        0.55D, 0.8D, 0.55D, 0.08D);
-                server.sendParticles(ParticleTypes.HAPPY_VILLAGER, x, y, z, 20,
-                        0.45D, 0.7D, 0.45D, 0.04D);
-                server.playSound(null, this.blockPosition(), SoundEvents.PLAYER_LEVELUP,
-                        SoundSource.HOSTILE, 0.8F, 1.35F);
-            }
+        if (!invokeJujutsuCraftProcedure(
+                "net.mcreator.jujutsucraft.procedures.ReverseCursedTechniqueOnEffectActiveTickProcedure")) {
+            invokeJujutsuCraftProcedure("net.mcreator.jujutsucraft.procedures.ReverseCursedTechniqueProcedure");
         }
     }
 
@@ -328,8 +313,9 @@ public class Gojo500MEntity extends Monster {
             if (containsAny(searchableName, "six_eyes", "sixeyes", "rikugan", "六眼")) {
                 sixEyes.add(effect);
             }
-            if (containsAny(searchableName, "reverse", "rct", "反転")
-                    && !containsAny(searchableName, "cooldown", "クールダウン", "待機")) {
+            if ((containsAny(searchableName, "reverse_cursed_technique", "reverse cursed technique")
+                    || containsAny(searchableName, "反転術式"))
+                    && !containsAny(searchableName, "cooldown", "cool", "クール", "クールダウン", "待機")) {
                 reverse.add(effect);
             }
         }
@@ -339,7 +325,7 @@ public class Gojo500MEntity extends Monster {
         this.jujutsuEffectsResolved = true;
     }
 
-    private void invokeJujutsuCraftProcedure(String className) {
+    private boolean invokeJujutsuCraftProcedure(String className) {
         try {
             Class<?> procedureClass = Class.forName(className);
             for (Method method : procedureClass.getDeclaredMethods()) {
@@ -366,7 +352,7 @@ public class Gojo500MEntity extends Monster {
                     Gojo500MMod.LOGGER.debug("Jujutsu Craft procedure {} invoke failed", className,
                             reflectionFailure);
                 }
-                return;
+                return true;
             }
         } catch (ClassNotFoundException missingProcedure) {
             Gojo500MMod.LOGGER.debug("Jujutsu Craft procedure unavailable: {}", className,
@@ -375,6 +361,7 @@ public class Gojo500MEntity extends Monster {
             Gojo500MMod.LOGGER.debug("Jujutsu Craft procedure unavailable: {}", className,
                     missingProcedure);
         }
+        return false;
     }
 
     private static boolean containsAny(String value, String... names) {
@@ -709,7 +696,6 @@ public class Gojo500MEntity extends Monster {
         if (this.distanceTo(target) <= 6.0D) {
             this.swing(InteractionHand.MAIN_HAND);
             this.setAnimation(this.blackFlashHitsRemaining == 1 ? 8 : (this.blackFlashHitsRemaining == 2 ? 5 : 4), 10);
-            this.applyBlackFlashHit(target);
             this.burstBlackFlash(target);
         }
         this.blackFlashHitsRemaining--;
@@ -720,48 +706,24 @@ public class Gojo500MEntity extends Monster {
     }
 
     private void burstBlackFlash(LivingEntity target) {
-        if (!(this.level() instanceof ServerLevel server)) {
-            return;
-        }
-        double x = target.getX();
-        double y = target.getY() + target.getBbHeight() * 0.55D;
-        double z = target.getZ();
-        server.sendParticles(ParticleTypes.SQUID_INK, x, y, z, 48, 0.55D, 0.6D, 0.55D, 0.08D);
-        server.sendParticles(new DustParticleOptions(new Vector3f(0.008F, 0.008F, 0.015F), 2.1F),
-                x, y, z, 54, 0.5D, 0.55D, 0.5D, 0.06D);
-        server.sendParticles(new DustParticleOptions(new Vector3f(0.82F, 0.015F, 0.025F), 2.0F),
-                x, y, z, 54, 0.55D, 0.6D, 0.55D, 0.1D);
-        server.sendParticles(ParticleTypes.CRIT, x, y, z, 44, 0.65D, 0.7D, 0.65D, 0.35D);
-        server.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 32, 0.6D, 0.65D, 0.6D, 0.18D);
-
-        for (int i = 0; i < 16; i++) {
-            double angle = Math.PI * 2.0D * i / 16.0D;
-            double dx = Math.cos(angle);
-            double dz = Math.sin(angle);
-            server.sendParticles(ParticleTypes.CRIT, x + dx * 0.45D, y, z + dz * 0.45D,
-                    2, dx * 0.18D, 0.12D, dz * 0.18D, 0.18D);
-        }
-
-        server.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER,
-                SoundSource.HOSTILE, 1.25F, 0.85F);
-        server.playSound(null, target.blockPosition(), SoundEvents.GLASS_BREAK,
-                SoundSource.HOSTILE, 1.4F, 0.65F);
-        server.playSound(null, target.blockPosition(), SoundEvents.ANVIL_LAND,
-                SoundSource.HOSTILE, 1.3F, 0.7F);
+        this.getPersistentData().putUUID("gojo500m_black_flash_target", target.getUUID());
+        invokeJujutsuCraftProcedure("net.mcreator.jujutsucraft.procedures.BlackFlashProcedure");
+        invokeJujutsuCraftProcedure("net.mcreator.jujutsucraft.procedures.TechniqueBluePunchProcedure");
+        applyJujutsuBlackFlashEffect();
     }
 
-    private void applyBlackFlashHit(LivingEntity target) {
-        GojoDamage.pierce(target, GojoDamage.blackFlash(this.level(), this), 500.0F);
-        Vec3 away = target.position().subtract(this.position());
-        away = new Vec3(away.x, 0.0D, away.z);
-        if (away.lengthSqr() < 1.0E-4D) {
-            away = new Vec3(this.getLookAngle().x, 0.0D, this.getLookAngle().z);
+    private void applyJujutsuBlackFlashEffect() {
+        for (MobEffect effect : ForgeRegistries.MOB_EFFECTS.getValues()) {
+            ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
+            if (id == null || !JUJUTSUCRAFT_NAMESPACE.equals(id.getNamespace())) {
+                continue;
+            }
+            String name = (id.getPath() + " " + effect.getDescriptionId() + " "
+                    + Component.translatable(effect.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+            if (containsAny(name, "black_flash", "blackflash", "黒閃")) {
+                this.addEffect(new MobEffectInstance(effect, 200, 0, true, true, true));
+            }
         }
-        if (away.lengthSqr() > 1.0E-4D) {
-            away = away.normalize();
-        }
-        target.setDeltaMovement(target.getDeltaMovement().add(away.scale(4.4D)).add(0.0D, 0.9D, 0.0D));
-        target.hurtMarked = true;
     }
 
     int blackFlashHitsRemaining() {
@@ -803,7 +765,6 @@ public class Gojo500MEntity extends Monster {
         }
         this.swing(InteractionHand.MAIN_HAND);
         this.setAnimation(this.tickCount % 2 == 0 ? 4 : 6, 8);
-        this.applyBlackFlashHit(target);
         this.burstBlackFlash(target);
         return true;
     }
