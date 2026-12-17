@@ -91,7 +91,9 @@ public class Gojo500MEntity extends Monster {
     private boolean jujutsuEffectsResolved;
     private List<MobEffect> infinityEffects = List.of();
     private List<MobEffect> sixEyesEffects = List.of();
+    private List<MobEffect> reverseEffects = List.of();
     private int animTicksRemaining;
+    private static final String REVERSE_SUPPRESSION_KEY = "gojo500m_reverse_suppression_until";
 
     public Gojo500MEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -217,9 +219,24 @@ public class Gojo500MEntity extends Monster {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (isSpearOfHeavenSource(source)) {
+            this.getPersistentData().putLong(REVERSE_SUPPRESSION_KEY,
+                    this.level().getGameTime() + 100L);
+        }
         invokeJujutsuCraftProcedure(GOJO_HURT_PROCEDURE);
         this.setAnimation(12, 8);
         return super.hurt(source, amount);
+    }
+
+    private boolean isSpearOfHeavenSource(DamageSource source) {
+        String searchable = source.getMsgId();
+        Entity sourceEntity = source.getEntity();
+        if (sourceEntity instanceof LivingEntity living) {
+            searchable += " " + living.getMainHandItem().getItem().getDescriptionId();
+            searchable += " " + living.getMainHandItem().getDisplayName().getString();
+        }
+        searchable = searchable.toLowerCase(Locale.ROOT);
+        return containsAny(searchable, "spear", "heaven", "天の逆鉾", "てんのさかほこ");
     }
 
     @Override
@@ -227,6 +244,7 @@ public class Gojo500MEntity extends Monster {
         super.tick();
         if (!this.level().isClientSide) {
             this.tickAnimation();
+            this.tickReverseTechnique();
             invokeJujutsuCraftProcedure(AI_GOJO_PROCEDURE);
             if (this.getPersistentData().getDouble("skill") != 0.0D) {
                 invokeJujutsuCraftProcedure(CURSED_TECHNIQUE_GOJO_PROCEDURE);
@@ -236,6 +254,37 @@ public class Gojo500MEntity extends Monster {
             }
             if (this.getHealth() < this.getMaxHealth() * 0.3F && this.getAnimState() == 0) {
                 this.setAnimation(2, 12);
+            }
+        }
+    }
+
+    private void tickReverseTechnique() {
+        if (this.getHealth() >= this.getMaxHealth()
+                || this.level().getGameTime() < this.getPersistentData().getLong(REVERSE_SUPPRESSION_KEY)) {
+            return;
+        }
+
+        this.resolveJujutsuEffects();
+        for (MobEffect effect : this.reverseEffects) {
+            this.addEffect(new MobEffectInstance(effect, 25, 0, true, false, false));
+        }
+
+        if (this.tickCount % 10 == 0) {
+            this.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + 600.0F));
+        }
+
+        if (this.tickCount % 40 == 0) {
+            this.setAnimation(2, 12);
+            if (this.level() instanceof ServerLevel server) {
+                double x = this.getX();
+                double y = this.getY() + this.getBbHeight() * 0.65D;
+                double z = this.getZ();
+                server.sendParticles(ParticleTypes.END_ROD, x, y, z, 24,
+                        0.55D, 0.8D, 0.55D, 0.08D);
+                server.sendParticles(ParticleTypes.HAPPY_VILLAGER, x, y, z, 20,
+                        0.45D, 0.7D, 0.45D, 0.04D);
+                server.playSound(null, this.blockPosition(), SoundEvents.PLAYER_LEVELUP,
+                        SoundSource.HOSTILE, 0.8F, 1.35F);
             }
         }
     }
@@ -265,6 +314,7 @@ public class Gojo500MEntity extends Monster {
         }
         List<MobEffect> infinity = new ArrayList<>();
         List<MobEffect> sixEyes = new ArrayList<>();
+        List<MobEffect> reverse = new ArrayList<>();
         for (MobEffect effect : ForgeRegistries.MOB_EFFECTS.getValues()) {
             ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
             if (id == null || !JUJUTSUCRAFT_NAMESPACE.equals(id.getNamespace())) {
@@ -278,9 +328,14 @@ public class Gojo500MEntity extends Monster {
             if (containsAny(searchableName, "six_eyes", "sixeyes", "rikugan", "六眼")) {
                 sixEyes.add(effect);
             }
+            if (containsAny(searchableName, "reverse", "rct", "反転")
+                    && !containsAny(searchableName, "cooldown", "クールダウン", "待機")) {
+                reverse.add(effect);
+            }
         }
         this.infinityEffects = List.copyOf(infinity);
         this.sixEyesEffects = List.copyOf(sixEyes);
+        this.reverseEffects = List.copyOf(reverse);
         this.jujutsuEffectsResolved = true;
     }
 
