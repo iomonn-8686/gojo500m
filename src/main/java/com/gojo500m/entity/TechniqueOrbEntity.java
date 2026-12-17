@@ -302,17 +302,17 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
                 this.damageTarget(target, 1000.0F);
             }
         }
+    }
 
-        private void carveBlocksAround(Vec3 center, int radius) {
-            BlockPos origin = BlockPos.containing(center);
-            for (BlockPos pos : BlockPos.betweenClosed(
-                    origin.offset(-radius, -radius, -radius),
-                    origin.offset(radius, radius, radius))) {
-                if (pos.distSqr(origin) <= radius * radius
-                        && !this.level().isEmptyBlock(pos)
-                        && this.level().getBlockState(pos).getBlock() != Blocks.BEDROCK) {
-                    this.level().removeBlock(pos, false);
-                }
+    private void carveBlocksAround(Vec3 center, int radius) {
+        BlockPos origin = BlockPos.containing(center);
+        for (BlockPos pos : BlockPos.betweenClosed(
+                origin.offset(-radius, -radius, -radius),
+                origin.offset(radius, radius, radius))) {
+            if (pos.distSqr(origin) <= radius * radius
+                    && !this.level().isEmptyBlock(pos)
+                    && this.level().getBlockState(pos).getBlock() != Blocks.BEDROCK) {
+                this.level().removeBlock(pos, false);
             }
         }
     }
