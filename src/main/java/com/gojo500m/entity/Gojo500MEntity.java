@@ -1,5 +1,6 @@
 package com.gojo500m.entity;
 
+import com.gojo500m.Gojo500MMod;
 import com.gojo500m.combat.GojoDamage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -11,6 +12,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -45,6 +47,9 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -56,6 +61,14 @@ import java.util.UUID;
 
 public class Gojo500MEntity extends Monster {
     private static final String JUJUTSUCRAFT_NAMESPACE = "jujutsucraft";
+    private static final String AI_GOJO_PROCEDURE =
+            "net.mcreator.jujutsucraft.procedures.AIGojoSchoolDaysProcedure";
+    private static final String CURSED_TECHNIQUE_GOJO_PROCEDURE =
+            "net.mcreator.jujutsucraft.procedures.CursedTechniqueGojoProcedure";
+    private static final String GOJO_HURT_PROCEDURE =
+            "net.mcreator.jujutsucraft.procedures.GojoSatoruSchoolDaysEntityIsHurtProcedure";
+    private static final String SET_TAG_PROCEDURE =
+            "net.mcreator.jujutsucraft.procedures.SetTagJujutsuSorcererProcedure";
     private int rainbowCooldown;
     private int blackFlashCooldown;
     private int rainbowShotsRemaining;
@@ -122,6 +135,7 @@ public class Gojo500MEntity extends Monster {
         this.setPersistenceRequired();
         this.setHealth(this.getMaxHealth());
         this.equipGojoGear();
+        invokeJujutsuCraftProcedure(SET_TAG_PROCEDURE);
         return data;
     }
 
@@ -154,19 +168,36 @@ public class Gojo500MEntity extends Monster {
     }
 
     @Override
+    public boolean hurt(DamageSource source, float amount) {
+        invokeJujutsuCraftProcedure(GOJO_HURT_PROCEDURE);
+        return super.hurt(source, amount);
+    }
+
+    @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide && this.tickCount % 20 == 0) {
-            this.refreshEnhancedEffects();
+        if (!this.level().isClientSide) {
+            invokeJujutsuCraftProcedure(AI_GOJO_PROCEDURE);
+            if (this.getPersistentData().getDouble("skill") != 0.0D) {
+                invokeJujutsuCraftProcedure(CURSED_TECHNIQUE_GOJO_PROCEDURE);
+            }
+            if (this.tickCount % 20 == 0) {
+                this.refreshEnhancedEffects();
+            }
         }
     }
 
     private void refreshEnhancedEffects() {
         this.resolveJujutsuEffects();
         this.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 25, 0, true, false, false));
-        this.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 25, 3, true, false, false));
+        this.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 25, 1, true, false, false));
         this.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 25, 9, true, false, false));
         this.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 25, 2, true, false, false));
+        ResourceLocation cursedTechniqueId = new ResourceLocation(JUJUTSUCRAFT_NAMESPACE, "cursed_technique");
+        MobEffect cursedTechnique = ForgeRegistries.MOB_EFFECTS.getValue(cursedTechniqueId);
+        if (cursedTechnique != null) {
+            this.addEffect(new MobEffectInstance(cursedTechnique, 25, 0, true, false, false));
+        }
         for (MobEffect effect : this.infinityEffects) {
             this.addEffect(new MobEffectInstance(effect, 25, 0, true, false, false));
         }
@@ -198,6 +229,44 @@ public class Gojo500MEntity extends Monster {
         this.infinityEffects = List.copyOf(infinity);
         this.sixEyesEffects = List.copyOf(sixEyes);
         this.jujutsuEffectsResolved = true;
+    }
+
+    private void invokeJujutsuCraftProcedure(String className) {
+        try {
+            Class<?> procedureClass = Class.forName(className);
+            for (Method method : procedureClass.getDeclaredMethods()) {
+                if (!Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 5) {
+                    continue;
+                }
+                Class<?>[] parameterTypes = method.getParameterTypes();
+                if (!parameterTypes[0].isAssignableFrom(this.level().getClass())
+                        && !parameterTypes[0].isAssignableFrom(ServerLevel.class)
+                        && parameterTypes[0] != net.minecraft.world.level.Level.class) {
+                    continue;
+                }
+                if (!"execute".equals(method.getName())) {
+                    continue;
+                }
+                if (parameterTypes[1] != double.class || parameterTypes[2] != double.class
+                        || parameterTypes[3] != double.class || !Entity.class.isAssignableFrom(parameterTypes[4])) {
+                    continue;
+                }
+                method.setAccessible(true);
+                try {
+                    method.invoke(null, this.level(), this.getX(), this.getY(), this.getZ(), this);
+                } catch (InvocationTargetException | IllegalArgumentException reflectionFailure) {
+                    Gojo500MMod.LOGGER.debug("Jujutsu Craft procedure {} invoke failed", className,
+                            reflectionFailure);
+                }
+                return;
+            }
+        } catch (ClassNotFoundException missingProcedure) {
+            Gojo500MMod.LOGGER.debug("Jujutsu Craft procedure unavailable: {}", className,
+                    missingProcedure);
+        } catch (ReflectiveOperationException missingProcedure) {
+            Gojo500MMod.LOGGER.debug("Jujutsu Craft procedure unavailable: {}", className,
+                    missingProcedure);
+        }
     }
 
     private static boolean containsAny(String value, String... names) {
