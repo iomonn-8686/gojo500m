@@ -12,6 +12,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.BlockPos;
 import org.joml.Vector3f;
 import java.util.HashMap;
 import java.util.Map;
@@ -95,6 +97,13 @@ public class HollowRainbowEntity extends ThrowableProjectile {
         if (this.detonated || this.isRemoved()) {
             return;
         }
+        if (!this.level().isClientSide) {
+            carveTunnel(4);
+            if (this.tickCount > 0 && this.tickCount % 5 == 0) {
+                this.level().explode(this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                        12.0F, Level.ExplosionInteraction.MOB);
+            }
+        }
         Vec3 currentPosition = this.position();
         double stepDistance = currentPosition.distanceTo(previousPosition);
         boolean reachedRangeLimit = this.distanceTravelled + stepDistance >= 60.0D;
@@ -113,6 +122,19 @@ public class HollowRainbowEntity extends ThrowableProjectile {
         if (this.level().isClientSide) {
             this.spawnTrail();
             return;
+        }
+    }
+
+    private void carveTunnel(int radius) {
+        BlockPos center = this.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-radius, -radius, -radius),
+                center.offset(radius, radius, radius))) {
+            if (pos.distSqr(center) <= radius * radius
+                    && !this.level().isEmptyBlock(pos)
+                    && this.level().getBlockState(pos).getBlock() != Blocks.BEDROCK) {
+                this.level().removeBlock(pos, false);
+            }
         }
     }
 
@@ -178,7 +200,21 @@ public class HollowRainbowEntity extends ThrowableProjectile {
                         && !GojoDamage.isProtectedPlayer(entity))) {
             GojoDamage.pierce(living, GojoDamage.hollowRainbow(this.level(), this, owner), 5000.0F);
         }
-        this.level().explode(owner, pos.x, pos.y, pos.z, 12.0F, Level.ExplosionInteraction.TNT);
+        this.level().explode(owner, pos.x, pos.y, pos.z, 12.0F, Level.ExplosionInteraction.MOB);
+        carveBlocksAround(pos, 4);
         this.discard();
+    }
+
+    private void carveBlocksAround(Vec3 center, int radius) {
+        BlockPos origin = BlockPos.containing(center);
+        for (BlockPos pos : BlockPos.betweenClosed(
+                origin.offset(-radius, -radius, -radius),
+                origin.offset(radius, radius, radius))) {
+            if (pos.distSqr(origin) <= radius * radius
+                    && !this.level().isEmptyBlock(pos)
+                    && this.level().getBlockState(pos).getBlock() != Blocks.BEDROCK) {
+                this.level().removeBlock(pos, false);
+            }
+        }
     }
 }

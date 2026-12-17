@@ -19,6 +19,8 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -96,6 +98,10 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         if (this.isRemoved()) {
             return;
         }
+        if (!this.level().isClientSide) {
+            int radius = this.isPiercingTechnique() ? 4 : 3;
+            carveTunnel(radius);
+        }
         Vec3 currentPosition = this.position();
         double stepDistance = currentPosition.distanceTo(previousPosition);
         boolean reachedRangeLimit = this.distanceTravelled + stepDistance >= 60.0D;
@@ -145,6 +151,22 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         }
     }
 
+    private void carveTunnel(int radius) {
+        if (this.isImpacted()) {
+            return;
+        }
+        BlockPos center = this.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-radius, -radius, -radius),
+                center.offset(radius, radius, radius))) {
+            if (pos.distSqr(center) <= radius * radius
+                    && !this.level().isEmptyBlock(pos)
+                    && this.level().getBlockState(pos).getBlock() != Blocks.BEDROCK) {
+                this.level().removeBlock(pos, false);
+            }
+        }
+    }
+
     @Override
     protected void onHitEntity(EntityHitResult result) {
         if (this.level().isClientSide || this.isImpacted()) {
@@ -178,6 +200,18 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         this.entityData.set(IMPACTED, true);
         this.setDeltaMovement(Vec3.ZERO);
         this.setNoGravity(true);
+        if (!this.level().isClientSide) {
+            switch (this.getTechnique()) {
+                case BLUE -> this.level().explode(this.getOwner(), position.x, position.y, position.z,
+                        6.0F, Level.ExplosionInteraction.MOB);
+                case YELLOW -> this.level().explode(this.getOwner(), position.x, position.y, position.z,
+                        6.0F, Level.ExplosionInteraction.MOB);
+                case GREEN -> this.level().explode(this.getOwner(), position.x, position.y, position.z,
+                        5.0F, Level.ExplosionInteraction.MOB);
+                default -> {
+                }
+            }
+        }
         if (this.level() instanceof ServerLevel server) {
             server.playSound(null, this.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                     SoundSource.HOSTILE, 1.4F, this.getTechnique().soundPitch);
@@ -217,10 +251,12 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
 
     private void detonateRed(Vec3 center) {
         this.burst(center, 10.0D, 2000.0F, 7.0D, false);
+        this.level().explode(this.getOwner(), center.x, center.y, center.z, 10.0F, Level.ExplosionInteraction.MOB);
     }
 
     private void detonateOrange(Vec3 center) {
         this.burst(center, 4.0D, 5000.0F, 2.5D, true);
+        this.level().explode(this.getOwner(), center.x, center.y, center.z, 8.0F, Level.ExplosionInteraction.MOB);
     }
 
     private void burst(Vec3 center, double radius, float damage, double knockback, boolean ignite) {
@@ -251,6 +287,11 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
 
     private void tickBlueField() {
         Vec3 center = this.position();
+        if (this.fieldTicks % 20 == 0) {
+            this.level().explode(this.getOwner(), center.x, center.y, center.z,
+                    6.0F, Level.ExplosionInteraction.MOB);
+            carveBlocksAround(center, 6);
+        }
         for (LivingEntity target : this.enemiesInRadius(center, 12.0D)) {
             Vec3 towardCenter = center.subtract(target.position());
             if (towardCenter.lengthSqr() > 0.01D) {
@@ -259,6 +300,19 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
             }
             if (this.fieldTicks % 20 == 0) {
                 this.damageTarget(target, 1000.0F);
+            }
+        }
+
+        private void carveBlocksAround(Vec3 center, int radius) {
+            BlockPos origin = BlockPos.containing(center);
+            for (BlockPos pos : BlockPos.betweenClosed(
+                    origin.offset(-radius, -radius, -radius),
+                    origin.offset(radius, radius, radius))) {
+                if (pos.distSqr(origin) <= radius * radius
+                        && !this.level().isEmptyBlock(pos)
+                        && this.level().getBlockState(pos).getBlock() != Blocks.BEDROCK) {
+                    this.level().removeBlock(pos, false);
+                }
             }
         }
     }

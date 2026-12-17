@@ -266,6 +266,9 @@ public class Gojo500MEntity extends Monster {
         for (MobEffect effect : this.reverseEffects) {
             this.addEffect(new MobEffectInstance(effect, 25, 0, true, false, false));
         }
+        if (this.tickCount % 10 == 0) {
+            this.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + 120.0F));
+        }
         if (!invokeJujutsuCraftProcedure(
                 "net.mcreator.jujutsucraft.procedures.ReverseCursedTechniqueOnEffectActiveTickProcedure")) {
             invokeJujutsuCraftProcedure("net.mcreator.jujutsucraft.procedures.ReverseCursedTechniqueProcedure");
@@ -303,17 +306,20 @@ public class Gojo500MEntity extends Monster {
             if (id == null || !JUJUTSUCRAFT_NAMESPACE.equals(id.getNamespace())) {
                 continue;
             }
-            String searchableName = (id.getPath() + " " + effect.getDescriptionId() + " "
+            String path = id.getPath();
+            String searchableName = (path + " " + effect.getDescriptionId() + " "
                     + Component.translatable(effect.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
+            String normalizedPath = path.toLowerCase(Locale.ROOT);
             if (containsAny(searchableName, "infinity", "mukagen", "無下限")) {
                 infinity.add(effect);
             }
             if (containsAny(searchableName, "six_eyes", "sixeyes", "rikugan", "六眼")) {
                 sixEyes.add(effect);
             }
-            if ((containsAny(searchableName, "reverse_cursed_technique", "reverse cursed technique")
-                    || containsAny(searchableName, "反転術式"))
-                    && !containsAny(searchableName, "cooldown", "cool", "クール", "クールダウン", "待機")) {
+            if ((normalizedPath.contains("reverse_cursed_technique")
+                    || normalizedPath.contains("reverse") && normalizedPath.contains("technique")
+                    || containsAny(searchableName, "reverse cursed technique", "反転術式"))
+                    && !normalizedPath.contains("cool")) {
                 reverse.add(effect);
             }
         }
@@ -324,11 +330,6 @@ public class Gojo500MEntity extends Monster {
     }
 
     private boolean invokeJujutsuCraftProcedure(String className) {
-        if (!this.level().isClientSide
-                && !this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(64.0D),
-                GojoDamage::isProtectedPlayer).isEmpty()) {
-            return false;
-        }
         try {
             Class<?> procedureClass = Class.forName(className);
             for (Method method : procedureClass.getDeclaredMethods()) {
@@ -724,7 +725,10 @@ public class Gojo500MEntity extends Monster {
             }
             String name = (id.getPath() + " " + effect.getDescriptionId() + " "
                     + Component.translatable(effect.getDescriptionId()).getString()).toLowerCase(Locale.ROOT);
-            if (containsAny(name, "black_flash", "blackflash", "黒閃")) {
+            if ((id.getPath().toLowerCase(Locale.ROOT).contains("black_flash")
+                    || id.getPath().toLowerCase(Locale.ROOT).contains("kokussen")
+                    || containsAny(name, "黒閃"))
+                    && !id.getPath().toLowerCase(Locale.ROOT).contains("cool")) {
                 this.addEffect(new MobEffectInstance(effect, 200, 0, true, true, true));
             }
         }

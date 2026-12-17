@@ -43,7 +43,7 @@ public class Gojo500MModel extends PlayerModel<Gojo500MEntity> {
             case 0 -> applyIdle(entity, ageInTicks, horizontalSpeed);
             case 1 -> {
                 this.rightArm.xRot = rad(-90.0F);
-                this.rightArm.yRot = rad(-22.5F);
+                this.rightArm.yRot = rad(-15.0F);
             }
             case 2 -> {
                 this.body.xRot = rad(19.0F);
@@ -52,40 +52,27 @@ public class Gojo500MModel extends PlayerModel<Gojo500MEntity> {
                 this.rightArm.zRot = rad(-18.0F);
             }
             case 3 -> {
-                this.rightArm.xRot = rad(-70.0F);
-                this.rightArm.yRot = rad(-35.0F);
-                this.leftArm.xRot = rad(-70.0F);
-                this.leftArm.yRot = rad(35.0F);
+                this.rightArm.xRot = rad(-75.0F);
+                this.rightArm.yRot = rad(-30.0F);
+                this.leftArm.xRot = rad(-75.0F);
+                this.leftArm.yRot = rad(30.0F);
             }
             case 4 -> applyPunch(ageInTicks);
             case 5 -> {
-                this.body.xRot = rad(39.0F);
-                this.body.yRot = rad(-38.0F);
-                this.body.zRot = rad(-27.0F);
-                this.rightArm.xRot = rad(-113.0F);
-                this.rightArm.yRot = rad(25.0F);
-                this.rightArm.zRot = rad(12.0F);
-                this.rightLeg.xRot = rad(-53.0F);
-                this.rightLeg.yRot = rad(25.0F);
-                this.rightLeg.zRot = rad(12.0F);
+                this.body.xRot = rad(20.0F);
+                this.body.yRot = rad(-30.0F);
+                this.rightArm.xRot = rad(-95.0F);
+                this.leftArm.xRot = rad(-35.0F);
+                this.rightLeg.xRot = rad(-25.0F);
+                this.leftLeg.xRot = rad(10.0F);
             }
             case 6 -> {
-                this.body.xRot = rad(-4.0F);
-                this.body.yRot = rad(77.0F);
-                this.body.zRot = rad(4.0F);
-                this.leftLeg.xRot = rad(-129.0F);
-                this.leftLeg.yRot = rad(-6.0F);
-                this.leftLeg.zRot = rad(-61.0F);
+                applyNaturalKick(false);
             }
             case 7 -> {
-                this.body.xRot = rad(-35.0F);
-                this.body.yRot = rad(-35.0F);
-                this.body.zRot = rad(48.0F);
-                this.rightLeg.xRot = rad(-38.0F);
-                this.rightLeg.yRot = rad(78.0F);
-                this.rightLeg.zRot = rad(57.0F);
+                applyNaturalKick(true);
             }
-            case 8 -> applyRotatingKick(ageInTicks);
+            case 8 -> applyNaturalKick(true);
             case 9 -> applyStep(entity, ageInTicks);
             case 10 -> applyFrontStep(ageInTicks);
             case 11 -> applyBackSomersault(ageInTicks);
@@ -110,26 +97,30 @@ public class Gojo500MModel extends PlayerModel<Gojo500MEntity> {
 
     private void applyPunch(float ageInTicks) {
         boolean right = ((int) ageInTicks / 4) % 2 == 0;
-        this.body.yRot = rad(right ? -45.0F : 45.0F);
+        this.body.yRot = rad(right ? -30.0F : 30.0F);
         if (right) {
-            this.rightArm.xRot = rad(-90.0F);
-            this.rightArm.yRot = rad(22.5F);
-            this.leftArm.xRot = rad(-45.0F);
+            this.rightArm.xRot = rad(-95.0F);
+            this.leftArm.xRot = rad(-35.0F);
         } else {
-            this.leftArm.xRot = rad(-90.0F);
-            this.leftArm.yRot = rad(-22.5F);
-            this.rightArm.xRot = rad(-45.0F);
+            this.leftArm.xRot = rad(-95.0F);
+            this.rightArm.xRot = rad(-35.0F);
         }
     }
 
-    private void applyRotatingKick(float ageInTicks) {
-        float phase = (ageInTicks % 20.0F) / 20.0F;
-        if (phase < 0.5F) {
-            this.body.zRot = rad(180.0F);
-            this.rightLeg.xRot = rad(90.0F);
-            this.leftLeg.xRot = rad(-90.0F);
+    private void applyNaturalKick(boolean right) {
+        this.body.xRot = rad(-15.0F);
+        this.body.yRot = rad(35.0F);
+        this.body.zRot = 0.0F;
+        if (right) {
+            this.rightLeg.xRot = rad(-105.0F);
+            this.leftLeg.xRot = rad(-15.0F);
+            this.rightArm.xRot = rad(-35.0F);
+            this.leftArm.xRot = rad(-55.0F);
         } else {
-            this.body.xRot = rad(720.0F * phase);
+            this.leftLeg.xRot = rad(-105.0F);
+            this.rightLeg.xRot = rad(-15.0F);
+            this.rightArm.xRot = rad(-55.0F);
+            this.leftArm.xRot = rad(-35.0F);
         }
     }
 
