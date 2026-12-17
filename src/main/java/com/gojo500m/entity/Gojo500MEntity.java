@@ -44,6 +44,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -60,6 +63,10 @@ import java.util.Map;
 import java.util.UUID;
 
 public class Gojo500MEntity extends Monster {
+    private static final EntityDataAccessor<Integer> ANIM_STATE =
+            SynchedEntityData.defineId(Gojo500MEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> ANIM_TICKS =
+            SynchedEntityData.defineId(Gojo500MEntity.class, EntityDataSerializers.INT);
     private static final String JUJUTSUCRAFT_NAMESPACE = "jujutsucraft";
     private static final String AI_GOJO_PROCEDURE =
             "net.mcreator.jujutsucraft.procedures.AIGojoSchoolDaysProcedure";
@@ -84,11 +91,52 @@ public class Gojo500MEntity extends Monster {
     private boolean jujutsuEffectsResolved;
     private List<MobEffect> infinityEffects = List.of();
     private List<MobEffect> sixEyesEffects = List.of();
+    private int animTicksRemaining;
 
     public Gojo500MEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
         this.xpReward = 500;
         this.setHealth(this.getMaxHealth());
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(ANIM_STATE, 0);
+        this.entityData.define(ANIM_TICKS, 0);
+    }
+
+    public int getAnimState() {
+        return this.entityData.get(ANIM_STATE);
+    }
+
+    public int getAnimTicks() {
+        return this.entityData.get(ANIM_TICKS);
+    }
+
+    public void setAnimation(int state, int ticks) {
+        if (this.level().isClientSide) {
+            return;
+        }
+        this.entityData.set(ANIM_STATE, state);
+        this.entityData.set(ANIM_TICKS, ticks);
+        this.animTicksRemaining = ticks;
+    }
+
+    private void tickAnimation() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        if (this.animTicksRemaining > 0) {
+            this.animTicksRemaining--;
+            this.entityData.set(ANIM_TICKS, this.animTicksRemaining);
+            if (this.animTicksRemaining == 0) {
+                this.entityData.set(ANIM_STATE, 0);
+            }
+            return;
+        }
+        this.entityData.set(ANIM_STATE, 0);
+        this.entityData.set(ANIM_TICKS, 0);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -170,6 +218,7 @@ public class Gojo500MEntity extends Monster {
     @Override
     public boolean hurt(DamageSource source, float amount) {
         invokeJujutsuCraftProcedure(GOJO_HURT_PROCEDURE);
+        this.setAnimation(12, 8);
         return super.hurt(source, amount);
     }
 
@@ -177,12 +226,16 @@ public class Gojo500MEntity extends Monster {
     public void tick() {
         super.tick();
         if (!this.level().isClientSide) {
+            this.tickAnimation();
             invokeJujutsuCraftProcedure(AI_GOJO_PROCEDURE);
             if (this.getPersistentData().getDouble("skill") != 0.0D) {
                 invokeJujutsuCraftProcedure(CURSED_TECHNIQUE_GOJO_PROCEDURE);
             }
             if (this.tickCount % 20 == 0) {
                 this.refreshEnhancedEffects();
+            }
+            if (this.getHealth() < this.getMaxHealth() * 0.3F && this.getAnimState() == 0) {
+                this.setAnimation(2, 12);
             }
         }
     }
@@ -409,6 +462,13 @@ public class Gojo500MEntity extends Monster {
             return;
         }
         double distance = this.distanceTo(target);
+        if (distance > 20.0D && this.tickCount % 60 == 0) {
+            this.setAnimation(11, 12);
+        } else if (distance >= 4.0D && this.tickCount % 40 == 0) {
+            this.setAnimation(10, 12);
+        } else if (distance < 8.0D && this.tickCount % 50 == 0) {
+            this.setAnimation(9, 12);
+        }
         if (distance < 4.0D && this.blackFlashCooldown <= 0) {
             this.blackFlashHitsRemaining = 4;
             this.blackFlashNextHit = this.tickCount;
@@ -422,6 +482,7 @@ public class Gojo500MEntity extends Monster {
                 TechniqueOrbEntity.Technique technique =
                         TechniqueOrbEntity.Technique.values()[this.techniqueIndex % TechniqueOrbEntity.Technique.values().length];
                 TechniqueOrbEntity.shoot(this, target, technique);
+                this.setAnimation(1, 12);
                 this.techniqueIndex = (this.techniqueIndex + 1) % TechniqueOrbEntity.Technique.values().length;
                 this.techniqueCooldown = 40;
             }
@@ -438,6 +499,7 @@ public class Gojo500MEntity extends Monster {
             this.domainTicksRemaining = 160;
             this.domainElapsedTicks = 0;
             this.domainCooldown = 300;
+            this.setAnimation(3, 20);
             this.level().playSound(null, this.blockPosition(), SoundEvents.WITHER_SPAWN,
                     SoundSource.HOSTILE, 2.0F, 0.8F);
         }
@@ -568,6 +630,7 @@ public class Gojo500MEntity extends Monster {
             return;
         }
         HollowRainbowEntity.shoot(this, target);
+        this.setAnimation(1, 12);
         this.rainbowShotsRemaining--;
         this.rainbowNextShot = this.tickCount + 4;
         if (this.rainbowShotsRemaining <= 0) {
@@ -590,6 +653,7 @@ public class Gojo500MEntity extends Monster {
         }
         if (this.distanceTo(target) <= 6.0D) {
             this.swing(InteractionHand.MAIN_HAND);
+            this.setAnimation(this.blackFlashHitsRemaining == 1 ? 8 : (this.blackFlashHitsRemaining == 2 ? 5 : 4), 10);
             this.applyBlackFlashHit(target);
             this.burstBlackFlash(target);
         }
@@ -683,6 +747,7 @@ public class Gojo500MEntity extends Monster {
             return false;
         }
         this.swing(InteractionHand.MAIN_HAND);
+        this.setAnimation(this.tickCount % 2 == 0 ? 4 : 6, 8);
         this.applyBlackFlashHit(target);
         this.burstBlackFlash(target);
         return true;
