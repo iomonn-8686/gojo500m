@@ -163,13 +163,11 @@ public class Gojo500MEntity extends Monster {
     }
 
     public boolean isEnemyTarget(LivingEntity other) {
-        if (!other.isAlive() || other == this || other instanceof Gojo500MEntity || other.isSpectator()) {
+        if (!other.isAlive() || other == this || other instanceof Gojo500MEntity
+                || GojoDamage.isProtectedPlayer(other)) {
             return false;
         }
         if (other.isAlliedTo(this)) {
-            return false;
-        }
-        if (other instanceof Player player && (player.isCreative() || player.isSpectator())) {
             return false;
         }
         ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(other.getType());
@@ -326,6 +324,11 @@ public class Gojo500MEntity extends Monster {
     }
 
     private boolean invokeJujutsuCraftProcedure(String className) {
+        if (!this.level().isClientSide
+                && !this.level().getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(64.0D),
+                GojoDamage::isProtectedPlayer).isEmpty()) {
+            return false;
+        }
         try {
             Class<?> procedureClass = Class.forName(className);
             for (Method method : procedureClass.getDeclaredMethods()) {
@@ -564,6 +567,7 @@ public class Gojo500MEntity extends Monster {
         for (LivingEntity entity : this.level().getEntitiesOfClass(LivingEntity.class,
                 this.getBoundingBox().inflate(radius),
                 candidate -> candidate.isAlive() && candidate != this
+                        && !GojoDamage.isProtectedPlayer(candidate)
                         && candidate.distanceToSqr(center) <= radius * radius)) {
             if (this.isDomainAlly(entity)) {
                 entity.setHealth(entity.getMaxHealth());

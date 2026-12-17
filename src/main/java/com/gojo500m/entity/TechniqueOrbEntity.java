@@ -280,7 +280,7 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
         AABB area = AABB.ofSize(center, 16.0D, 16.0D, 16.0D);
         for (LivingEntity entity : this.level().getEntitiesOfClass(LivingEntity.class, area,
                 candidate -> candidate.isAlive() && candidate.distanceToSqr(center) <= 64.0D
-                        && this.isAlly(candidate))) {
+                        && this.isAlly(candidate) && !GojoDamage.isProtectedPlayer(candidate))) {
             entity.setHealth(entity.getMaxHealth());
             entity.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 3, 4, true, false, false));
             entity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 3, 4, true, false, false));
@@ -325,7 +325,8 @@ public abstract class TechniqueOrbEntity extends ThrowableProjectile {
 
     private boolean isEnemy(LivingEntity target) {
         Entity owner = this.getOwner();
-        if (!target.isAlive() || target == owner || target instanceof Gojo500MEntity || target instanceof Player) {
+        if (!target.isAlive() || target == owner || target instanceof Gojo500MEntity
+                || target instanceof Player || GojoDamage.isProtectedPlayer(target)) {
             return false;
         }
         if (owner != null && target.isAlliedTo(owner)) {

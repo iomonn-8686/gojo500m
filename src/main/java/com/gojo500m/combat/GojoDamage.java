@@ -10,6 +10,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,7 +32,7 @@ public final class GojoDamage {
     }
 
     public static void pierce(LivingEntity target, DamageSource source, float amount) {
-        if (!target.isAlive() || target instanceof Gojo500MEntity) {
+        if (!target.isAlive() || target instanceof Gojo500MEntity || isProtectedPlayer(target)) {
             return;
         }
         target.setAbsorptionAmount(0.0F);
@@ -48,6 +49,10 @@ public final class GojoDamage {
                 target.die(source);
             }
         }
+    }
+
+    public static boolean isProtectedPlayer(Entity entity) {
+        return entity instanceof Player player && (player.isCreative() || player.isSpectator());
     }
 
     private static DamageSource source(Level level, ResourceKey<DamageType> key, @Nullable Entity direct, @Nullable Entity owner) {

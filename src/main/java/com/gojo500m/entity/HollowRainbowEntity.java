@@ -146,6 +146,7 @@ public class HollowRainbowEntity extends ThrowableProjectile {
         }
         Entity owner = this.getOwner();
         if (living == owner || living instanceof Gojo500MEntity
+                || GojoDamage.isProtectedPlayer(living)
                 || owner instanceof Gojo500MEntity gojo && !gojo.isEnemyTarget(living)) {
             return;
         }
@@ -173,7 +174,8 @@ public class HollowRainbowEntity extends ThrowableProjectile {
         Entity owner = this.getOwner();
         AABB area = new AABB(pos, pos).inflate(8.0D);
         for (LivingEntity living : this.level().getEntitiesOfClass(LivingEntity.class, area,
-                entity -> entity.isAlive() && entity != owner && !(entity instanceof Gojo500MEntity))) {
+                entity -> entity.isAlive() && entity != owner && !(entity instanceof Gojo500MEntity)
+                        && !GojoDamage.isProtectedPlayer(entity))) {
             GojoDamage.pierce(living, GojoDamage.hollowRainbow(this.level(), this, owner), 5000.0F);
         }
         this.level().explode(owner, pos.x, pos.y, pos.z, 12.0F, Level.ExplosionInteraction.TNT);
